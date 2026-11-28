@@ -975,6 +975,14 @@ namespace Game
     const char* k (IN_Argv(1));
     const int key (*k != '\0' ? std::atoi(k) : -1);
 
+    // A third key for a button the x64 function ignores without a word, while
+    // the x86 function warns about it, so we do the warning here.
+    //
+    if (key != button->down[0] && key != button->down[1] && button->down[0] && button->down[1])
+    {
+      Com_Printf(CON_CHANNEL_CLIENT, "Three keys down for a button!\n");
+    }
+
     Utils::Hook::Call<void(kbutton_t*, int, unsigned int)>(0x1400F7C60)(button, key, std::atoi(IN_Argv(2))); // IN_KeyDown
   }
 

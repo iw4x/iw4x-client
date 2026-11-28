@@ -15,6 +15,7 @@
 #include "Modules/AssetHandler.hpp"
 #include "Modules/Bans.hpp"
 #include "Modules/Bindings.hpp"
+#include "Modules/Buttons.hpp"
 #include "Modules/Bots.hpp"
 #include "Modules/Branding.hpp"
 #include "Modules/Bullet.hpp"
@@ -130,6 +131,7 @@ namespace Components
     Register(new AssetHandler());
     Register(new Bans());
     Register(new Bindings());
+    Register(new Buttons());
     Register(new Bots());
     Register(new Branding());
     Register(new Bullet());
