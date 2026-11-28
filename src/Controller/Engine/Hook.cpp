@@ -50,6 +50,8 @@ namespace Controller
     namespace
     {
       constexpr std::uintptr_t command_assignment_address {0x1400EF670};
+      constexpr std::uintptr_t key_binding_names_address {0x1400EE670};
+      constexpr std::uintptr_t key_keynum_to_string_buf_address {0x140101F70};
 
       constexpr std::uintptr_t menu_set_binding_call_1 {0x14025D226};
       constexpr std::uintptr_t menu_set_binding_call_2 {0x14025D234};
@@ -143,6 +145,41 @@ namespace Controller
 
         (*keys_out)[0] = found[0];
         (*keys_out)[1] = found[1];
+
+        return static_cast<int> (count);
+      }
+
+      // Name the keys bound to the command for the menus' keybinding().
+      // Note that x64 inlines Key_GetCommandAssignment() into this function,
+      // so it doesn't go by our command_assignment() and would otherwise name
+      // the controller keys with keyboard and mouse in use (and the other way
+      // around).
+      //
+      int
+      key_binding_names (int client,
+                         const char* command,
+                         char (*names)[128]) noexcept
+      {
+        int keys[2];
+        const size_t count (bind_bridge::command_keys (
+          client,
+          the_runtime != nullptr && the_runtime->keys ().in_use (),
+          command,
+          keys));
+
+        names[1][0] = '\0';
+
+        if (count == 0)
+        {
+          strcpy_s (names[0], "KEY_UNBOUND");
+          return 0;
+        }
+
+        auto to_string (Utils::Hook::Call<void (int, char*, int)> (
+          key_keynum_to_string_buf_address));
+
+        for (size_t i (0); i != count; ++i)
+          to_string (keys[i], names[i], 128);
 
         return static_cast<int> (count);
       }
@@ -770,6 +807,7 @@ namespace Controller
         const_cast<Game::dvar_t*> (d)->flags = Game::DVAR_ARCHIVE;
 
       Utils::Hook (command_assignment_address, command_assignment, HOOK_JUMP).install ()->quick ();
+      Utils::Hook (key_binding_names_address, key_binding_names, HOOK_JUMP).install ()->quick ();
       Utils::Hook (menu_set_binding_call_1, menu_set_binding, HOOK_CALL).install ()->quick ();
       Utils::Hook (menu_set_binding_call_2, menu_set_binding, HOOK_CALL).install ()->quick ();
       Utils::Hook (menu_set_binding_call_3, menu_set_binding, HOOK_CALL).install ()->quick ();
