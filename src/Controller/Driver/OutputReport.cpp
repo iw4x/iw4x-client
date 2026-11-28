@@ -54,6 +54,13 @@ namespace Controller
       constexpr uint8_t ds_flag1_lightbar_enable {0x04};
       constexpr uint8_t ds_flag1_player_leds_enable {0x10};
 
+      // Firmware 2.21 and later ignores the compatible vibration flag and
+      // only drives the motors with this one, which older firmware ignores
+      // in turn. So, like SDL, we set both and leave the firmware version be.
+      //
+      constexpr size_t ds_flag2_offset {38};
+      constexpr uint8_t ds_flag2_compatible_vibration2 {0x04};
+
       constexpr uint8_t ds_flag0_right_trigger_effect {0x04};
       constexpr uint8_t ds_flag0_left_trigger_effect {0x08};
 
@@ -305,6 +312,7 @@ namespace Controller
       if (const auto* rr = std::get_if<rumble_request> (&r))
       {
         put (out, base + 0, ds_flag0_haptics_select | ds_flag0_compatible_vibration);
+        put (out, base + ds_flag2_offset, ds_flag2_compatible_vibration2);
         put (out, base + 2, to_byte (rr->high_frequency));
         put (out, base + 3, to_byte (rr->low_frequency));
       }
