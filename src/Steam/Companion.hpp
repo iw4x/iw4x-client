@@ -41,11 +41,13 @@ namespace Steam
     static HANDLE StopEvent;
 
     // Published record: the file mapping and its view on Windows or the
-    // record file path under Wine.
+    // record file path under Wine. Under Wine we also publish the executable
+    // file next to the record (see PublishUnixExecutable()).
     //
     static HANDLE RecordMapping;
     static void* RecordView;
     static std::wstring UnixRecordPath;
+    static std::wstring UnixExecutablePath;
 
     static void Run(std::uint32_t appId, std::string title);
 
@@ -54,6 +56,9 @@ namespace Steam
 
     static bool PublishRecord(std::uint32_t appId, const std::string& title);
     static bool PublishUnixRecord(std::uint32_t appId, const std::string& title);
+
+    static void PublishUnixExecutable(std::uint32_t pid, std::uint64_t startTime);
+    static void WithdrawUnixExecutable();
 
     static void Attach(DWORD steamPid);
   };
