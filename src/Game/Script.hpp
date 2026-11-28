@@ -145,8 +145,8 @@ namespace Game
   typedef void(*Scr_NotifyLevel_t)(unsigned __int16 stringValue, unsigned int paramcount);
   extern Scr_NotifyLevel_t Scr_NotifyLevel;
 
-  typedef void(*Scr_ClearOutParams_t)();
-  extern Scr_ClearOutParams_t Scr_ClearOutParams;
+  typedef void(*IncInParam_t)();
+  extern IncInParam_t IncInParam;
 
   typedef void(*Scr_RegisterFunction_t)(uintptr_t func, const char* name);
   extern Scr_RegisterFunction_t Scr_RegisterFunction;
@@ -236,8 +236,6 @@ namespace Game
   constexpr auto LOCAL_VAR_STACK_SIZE = 64;
 
   constexpr auto SCRIPTDATA_DIR = "scriptdata";
-
-  extern void IncInParam();
 
   extern void Scr_AddBool(int value);
 

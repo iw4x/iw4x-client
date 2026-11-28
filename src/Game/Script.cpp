@@ -57,7 +57,11 @@ namespace Game
   Scr_GetType_t Scr_GetType = Scr_GetType_t(0x1402289C0);
   Scr_GetPointerType_t Scr_GetPointerType = Scr_GetPointerType_t(0x1402288F0);
 
-  Scr_ClearOutParams_t Scr_ClearOutParams = Scr_ClearOutParams_t(0x1402276F0);
+  // On x86 we write IncInParam() ourselves on top of Scr_ClearOutParams().
+  // x64 has IncInParam() as a function, and this is it: it clears the out
+  // parameters and then pushes the new one, so we call it as it is.
+  //
+  IncInParam_t IncInParam = IncInParam_t(0x1402276F0);
 
   Scr_GetObjectField_t Scr_GetObjectField = Scr_GetObjectField_t(0x1401A9DA0);
   Scr_SetObjectField_t Scr_SetObjectField = Scr_SetObjectField_t(0x1401A9F10);
@@ -99,19 +103,6 @@ namespace Game
   bool* g_loadedImpureScript = reinterpret_cast<bool*>(0x141EEF584);
 
   game_hudelem_s* g_hudelems = reinterpret_cast<game_hudelem_s*>(0x14177EFA0);
-
-  void IncInParam()
-  {
-    Scr_ClearOutParams();
-
-    if (scrVmPub->top == scrVmPub->maxStack)
-    {
-      Sys_Error("Internal script stack overflow");
-    }
-
-    scrVmPub->top++;
-    scrVmPub->inparamcount++;
-  }
 
   const char* Scr_GetGameTypeNameForScript(const char* pszGameType)
   {
