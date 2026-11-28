@@ -68,7 +68,18 @@ namespace Components
     Command::Execute("snaps 30");
     Command::Execute("com_maxfps 125");
 
-    Game::Com_AddStartupCommands();
+    // Queue the startup commands after the ones above, the same way. Note
+    // that we don't call Com_AddStartupCommands() for this: on x64 it runs
+    // each command right away, and a map command that runs ahead of the
+    // session setup above leaves us with a server that never loads the map.
+    //
+    for (int i = 0; i < *Game::com_numConsoleLines; ++i)
+    {
+      if (*Game::com_consoleLines[i] != '\0')
+      {
+        Command::Execute(Game::com_consoleLines[i]);
+      }
+    }
   }
 
   void Dedicated::PostInitialization_Hk()
@@ -269,6 +280,16 @@ namespace Components
 
       // Post initialization point
       Utils::Hook(0x1401F6776, PostInitialization_Hk, HOOK_CALL).install()->quick();
+
+      // Leave the startup commands to PostInitialization(). Com_Init() runs
+      // them right away, and a map command that runs this early sets
+      // sv_running before IW4 has loaded the database. Com_Init() then skips
+      // its remaining initialization once it sees sv_running, our post
+      // initialization point included. So we never set up the session and
+      // the server never gets going. Note that the error path of Com_Init()
+      // also runs them, which we leave alone.
+      //
+      Utils::Hook::Nop(0x1401F487C, 5); // Com_AddStartupCommands
 
       Utils::Hook(0x1401F407C, Dedicated_Com_ClampMsec_Stub, HOOK_JUMP).install()->quick(); // Com_Frame_Try_Block_Function
       Utils::Hook::Nop(0x1401F407C + 5, 1);
