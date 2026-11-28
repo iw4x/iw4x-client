@@ -1,4 +1,5 @@
 #include "Events.hpp"
+#include "FileSystem.hpp"
 
 namespace Components
 {
@@ -261,6 +262,12 @@ namespace Components
 
   void Events::Com_InitDvars_Hk()
   {
+    // Run the command line's dvars before we register ours, the way x86 runs
+    // them before it gets to this call (see FileSystem::Com_Init_Live_Init_Hk()
+    // for the details).
+    //
+    FileSystem::Com_StartupVariable(nullptr);
+
     DvarInitTasks_.access([](Callback& tasks)
     {
       for (const auto& func : tasks)

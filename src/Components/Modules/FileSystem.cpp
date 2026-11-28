@@ -361,6 +361,39 @@ namespace Components
     Utils::Hook::Call<void()>(0x14024CFA0)(); // SEH_InitLanguage
   }
 
+  // x86 also runs every command line dvar, three times over in
+  // Com_Init_Try_Block_Function(): before Com_InitDvars(), after the configs
+  // are executed, and before SND_InitDriver(). Each pass sets all of them
+  // again, so the dvars registered in between get the command line value,
+  // and the second pass overrides what the configs set. x64 leaves all three
+  // out, so we put them back at the same points (the first one is in
+  // Events::Com_InitDvars_Hk(), which already hooks that call).
+  //
+  // Without them a command line dvar only gets set when IW4 runs the startup
+  // commands, which is after Com_Init_Try_Block_Function() has registered
+  // and used most dvars. A latched dvar then only gets the latched value:
+  // for example, with +set net_port on the command line the server still
+  // listens on the default port.
+  //
+  // Note that x86 runs the second pass right before it stores a float of 1.0,
+  // which x64 does just before Live_Init(). Since that float isn't a dvar,
+  // we can just as well go after the store. That way we hook a plain call,
+  // the one to Live_Init(), and not a jump target.
+  //
+  void FileSystem::Com_Init_Live_Init_Hk()
+  {
+    Com_StartupVariable(nullptr);
+
+    Utils::Hook::Call<void()>(0x1402A20F0)(); // Live_Init
+  }
+
+  void FileSystem::Com_Init_SND_InitDriver_Hk()
+  {
+    Com_StartupVariable(nullptr);
+
+    Utils::Hook::Call<void()>(0x1402C0140)(); // SND_InitDriver
+  }
+
   void FileSystem::FsStartupSync(const char* a1)
   {
     std::lock_guard _(FSMutex);
@@ -725,6 +758,11 @@ namespace Components
     // FS_InitFilesystem_SEH_InitLanguage_Hk()).
     //
     Utils::Hook(0x140275356, FS_InitFilesystem_SEH_InitLanguage_Hk, HOOK_CALL).install()->quick(); // FS_InitFilesystem
+
+    // Run the command line's dvars (see Com_Init_Live_Init_Hk()).
+    //
+    Utils::Hook(0x1401F5403, Com_Init_Live_Init_Hk, HOOK_CALL).install()->quick(); // Com_Init_Try_Block_Function
+    Utils::Hook(0x1401F5629, Com_Init_SND_InitDriver_Hk, HOOK_CALL).install()->quick(); // Com_Init_Try_Block_Function
 
     // Synchronize filesystem starts
     Utils::Hook(0x140275362, FsStartupSync, HOOK_CALL).install()->quick(); // FS_InitFilesystem

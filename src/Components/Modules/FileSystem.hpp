@@ -118,6 +118,8 @@ namespace Components
     static std::vector<std::string> GetSysFileList(const std::string& path, const std::string& extension, bool folders = false);
     static bool _DeleteFile(const std::string& folder, const std::string& file);
 
+    static void Com_StartupVariable(const char* match);
+
     /**
      * The game will check in FS_Startup if homepath != default(base) path
      * If they differ which will happen when IW4x is containerized it will register two brand new search paths:
@@ -154,8 +156,9 @@ namespace Components
     static void RegisterFolders();
     static int Cmd_Exec_f_Stub(const char* s0, const char* s1);
 
-    static void Com_StartupVariable(const char* match);
     static void FS_InitFilesystem_SEH_InitLanguage_Hk();
+    static void Com_Init_Live_Init_Hk();
+    static void Com_Init_SND_InitDriver_Hk();
     static void FsStartupSync(const char* a1);
     static void FsRestartSync(int localClientNum, int checksumFeed);
     static bool FS_ConditionalRestart(int localClientNum, int checksumFeed);
