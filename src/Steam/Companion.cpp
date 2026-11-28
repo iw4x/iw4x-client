@@ -194,7 +194,7 @@ namespace Steam
       const auto kernel32 = GetModuleHandleW(L"kernel32.dll");
       if (!kernel32) return {};
 
-      const auto getUnixFileName = reinterpret_cast<GetUnixFileName>(GetProcAddress(kernel32, "wine_get_unix_file_name"));
+      const auto getUnixFileName = reinterpret_cast<GetUnixFileName>(reinterpret_cast<void (*)()>(GetProcAddress(kernel32, "wine_get_unix_file_name")));
       if (!getUnixFileName) return {};
 
       std::wstring path(32768, L'\0');
