@@ -566,9 +566,12 @@ namespace zone
     // there is nothing at t yet or if f has changed since we produced t.
     //
     // The latter matters since, unlike the stock fastfiles, IW4x's own files
-    // change with every release. Note that a copy keeps the original's
-    // modification time while a conversion is newer than its input, so
-    // either way f is only newer once it has changed. Could we compare
+    // change with every release. Note that we give t the modification time
+    // of f once we produce it (see stamp()), so f has changed once the two
+    // differ. Checking whether f is newer doesn't work: the launcher can
+    // install files with times in the future (the release archive stores
+    // them in UTC and the launcher extracts them in local time), and those
+    // would then be converted again on every start. Could we compare
     // contents instead? We could, but reading every fastfile on every start
     // seems a steep price for that.
     //
@@ -582,7 +585,21 @@ namespace zone
         return true;
 
       fs::file_time_type ft (fs::last_write_time (f, ec));
-      return !ec && ft > tt;
+      return !ec && ft != tt;
+    }
+
+    // Give t the modification time of f, which is how stale() tells that t
+    // is up to date. If this fails, then the next start brings t up to date
+    // again, which costs time but is otherwise harmless.
+    //
+    void
+    stamp (const fs::path& f, const fs::path& t)
+    {
+      error_code ec;
+      fs::file_time_type ft (fs::last_write_time (f, ec));
+
+      if (!ec)
+        fs::last_write_time (t, ft, ec);
     }
 
     // There are first the loose IW4x files. The launcher installs them into
@@ -1166,6 +1183,8 @@ namespace zone
               "This game reads that file from where it was being copied to, so it "
               "cannot start until the copy goes through.",
               s.from.generic_string (), s.to.generic_string (), ec.message ());
+
+      stamp (s.from, s.to);
     }
 
     void
@@ -1515,6 +1534,8 @@ namespace zone
           log ("could not convert \"{}\": {}", s.from.generic_string (), r);
           failed.push_back (s.from);
         }
+        else
+          stamp (s.from, s.to);
 
         // "Finished" here means this converter is no longer running. A
         // rejected result still counts, otherwise the bar would stop
