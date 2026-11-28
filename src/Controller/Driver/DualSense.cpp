@@ -350,14 +350,20 @@ namespace Controller
       {
         if (policy_.haptics == haptic_mode::waveform)
         {
-          if (emulating_)
-          {
-            emulating_ = false;
-            queue_rumble (rumble_request {});
-          }
-
+          // Only silence the firmware's motor emulation once the waveform is
+          // actually playing. If we silenced it before trying, then with the
+          // waveform unavailable every request would zero the motors before
+          // queuing the requested values. And since we send at most one
+          // report per output interval, it's mostly that zero which goes out.
+          //
           if (play_waveform (*r))
           {
+            if (emulating_)
+            {
+              emulating_ = false;
+              queue_rumble (rumble_request {});
+            }
+
             reported_fallback_ = false;
             return;
           }
