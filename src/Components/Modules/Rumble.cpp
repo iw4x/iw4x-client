@@ -425,7 +425,7 @@ namespace Components
         Controller::PlayHapticEffect(effect);
     }
 
-    if (!cg->nextSnap || (cg->predictedPlayerState.clientNum == cg->localClientNum && cg->predictedPlayerState.pm_type != 5))
+    if (!cg->nextSnap || (cg->predictedPlayerState.clientNum == cg->clientNum && cg->predictedPlayerState.pm_type != Game::PM_SPECTATOR))
       CalcActiveRumbles(
         localClientNum,
         rumbleGlobArray[localClientNum].activeRumbles,
@@ -904,7 +904,14 @@ namespace Components
     }
 
     auto cg = Game::CL_GetLocalClientGlobals(localClientNum);
-    if (cg->nextSnap && (cg->predictedPlayerState.clientNum != cg->localClientNum || cg->predictedPlayerState.pm_type == 5))
+
+    // Stop rumbling when we watch someone else, that is, as a spectator and
+    // during the killcam. Note that we have to compare against clientNum,
+    // our slot on the server. Our local client number is 0 regardless, so it
+    // only matches on a listen server, where we happen to be in slot 0 as
+    // well. Anywhere else we would stop every rumble on its first frame.
+    //
+    if (cg->nextSnap && (cg->predictedPlayerState.clientNum != cg->clientNum || cg->predictedPlayerState.pm_type == Game::PM_SPECTATOR))
     {
       for (int i = 0; i < Rumble::MAX_ACTIVE_RUMBLES; i++)
       {
