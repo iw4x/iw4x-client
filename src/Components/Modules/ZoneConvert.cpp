@@ -96,6 +96,20 @@ namespace zone
     const fs::path source_root ("zone/iw4x/x86");
     const fs::path converted_root ("zone/iw4x/stage");
 
+    // A converted copy is only as good as the conversion that made it.
+    // Suppose we change how we convert (say, Unlinker starts embedding
+    // something it used to leave out). Then the copies already there are
+    // wrong even though stale() is happy with them. So we keep the revision
+    // of the conversion next to the copies and convert everything again
+    // once it falls behind. Copies from before we kept one are revision 0.
+    //
+    // Bump the revision with every such change:
+    //
+    // 1  Unlinker embeds the external model surfaces of IW4x's map packs.
+    //
+    const fs::path revision_file (converted_root / "revision");
+    const unsigned int conversion_revision (1);
+
     // The loose IW4x files are a little different. The game loads these from
     // fs_basegame, which we point at BASEGAME. The x86 game reads them from
     // main/iw4x/x86, and older installations still have them in
@@ -588,6 +602,33 @@ namespace zone
       return !ec && ft != tt;
     }
 
+    // Return the revision of the conversion that made the copies under
+    // converted_root (see conversion_revision). Return 0 if we can't tell,
+    // which means converting everything again.
+    //
+    unsigned int
+    converted_revision ()
+    {
+      ifstream is (revision_file);
+
+      unsigned int r (0);
+      return is >> r ? r : 0;
+    }
+
+    // Record that the copies under converted_root come from the current
+    // conversion. If this fails, then the next start converts everything
+    // again, which costs time but is otherwise harmless.
+    //
+    void
+    record_revision ()
+    {
+      error_code ec;
+      fs::create_directories (converted_root, ec);
+
+      ofstream os (revision_file, ios::trunc);
+      os << conversion_revision << '\n';
+    }
+
     // Give t the modification time of f, which is how stale() tells that t
     // is up to date. If this fails, then the next start brings t up to date
     // again, which costs time but is otherwise harmless.
@@ -661,6 +702,17 @@ namespace zone
     void
     plan_conversion (plan& p)
     {
+      // If the copies come from an earlier conversion, then convert them all
+      // again, whatever stale() thinks of them.
+      //
+      const unsigned int r (converted_revision ());
+      const bool redo (r < conversion_revision);
+
+      if (redo)
+        log ("converting all fastfiles again since they are from revision {} "
+             "of the conversion instead of {}",
+             r, conversion_revision);
+
       for (const group_type& g: own_groups)
       {
         set<string> seen;
@@ -712,7 +764,7 @@ namespace zone
             if (a != arch::x86)
               continue;
 
-            if (stale (e.path (), t))
+            if (redo || stale (e.path (), t))
               p.push_back ({action::convert, e.path (), move (t)});
           }
         }
@@ -1679,6 +1731,12 @@ namespace zone
       //
       if (!f.empty ())
       {
+        // Note that a fastfile that failed to convert has no copy left (see
+        // spawn()), so the next start tries it again whatever the revision
+        // says.
+        //
+        record_revision ();
+
         string ns;
 
         for (const fs::path& s: f)
@@ -1709,6 +1767,8 @@ namespace zone
         fail (m, t);
       }
     }
+
+    record_revision ();
   }
 
   string
