@@ -380,7 +380,7 @@ namespace Components
         {
           DebugPrint("In stack - Restored menu {} ({:X} => {:X})",
             name,
-            reinterpret_cast<std::uintptr_t>(context->Menus[i]),
+            reinterpret_cast<std::uintptr_t>(context->menuStack[i]),
             reinterpret_cast<std::uintptr_t>(replacement)
           );
 
@@ -390,19 +390,29 @@ namespace Components
             {
               context->menuStack[i] = replacement;
 
-              for (int j = static_cast<int>(i); j < context->openMenuCount - 1; j++)
-              {
-                context->menuStack[j] = context->menuStack[j + 1];
-              }
-
-              // Clear the last entry, which we just shifted down. Note that
-              // openMenuCount itself may be past the end of the stack.
+              // Only the first openMenuCount entries are open. The ones past
+              // them are left over from menus closed earlier, and taking one
+              // of those out must not take the last open menu with it, which
+              // is what clearing the last entry below would do. When the
+              // menus were reloaded in the main menu, this took main_text out
+              // of the stack and left the screen black.
               //
-              context->menuStack[context->openMenuCount - 1] = nullptr;
-              context->openMenuCount--;
-              assert(context->openMenuCount >= 0);
+              if (static_cast<int>(i) < context->openMenuCount)
+              {
+                for (int j = static_cast<int>(i); j < context->openMenuCount - 1; j++)
+                {
+                  context->menuStack[j] = context->menuStack[j + 1];
+                }
 
-              i--;
+                // Clear the last entry, which we just shifted down. Note that
+                // openMenuCount itself may be past the end of the stack.
+                //
+                context->menuStack[context->openMenuCount - 1] = nullptr;
+                context->openMenuCount--;
+                assert(context->openMenuCount >= 0);
+
+                i--;
+              }
             }
             else
             {
@@ -502,6 +512,12 @@ namespace Components
             OverridenMenus[name] = context->menuStack[i];
           }
 
+          // Note that the menu we replace is open, so ours takes over its
+          // state, the same as in PrepareToUnloadMenu(). Otherwise it stays in
+          // the menu stack without being visible. This is what happens when
+          // the menus are reloaded while one is open (see ReloadDiskMenus()).
+          //
+          MenusFromDisk[name]->window.dynamicFlags[0] = context->menuStack[i]->window.dynamicFlags[0];
           context->menuStack[i] = MenusFromDisk[name];
 
           DebugPrint("In stack - Overrode menu {} ({:X} => {:X})",
