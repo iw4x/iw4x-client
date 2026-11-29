@@ -66,23 +66,7 @@ noBounce:
   jmp     rax
 PlayerMovement_PM_ProjectVelocityStub ENDP
 
-PlayerMovement_PM_CrashLand_Stub1 PROC
-  mov     rax, PlayerMovement_BGDisableLandingSlowdown
-  test    rax, rax
-  jz      stock
-  cmp     byte ptr [rax+10h], 0
-  je      stock
-
-  mov     rax, 14008FF08h
-  jmp     rax
-
-stock:
-  movss   xmm0, dword ptr [rdi+28h]
-  mov     rax, 14008FEDBh
-  jmp     rax
-PlayerMovement_PM_CrashLand_Stub1 ENDP
-
-PlayerMovement_PM_CrashLand_Stub2 PROC
+PlayerMovement_PM_CrashLand_Stub PROC
   mov     rax, PlayerMovement_BGDisableLandingSlowdown
   test    rax, rax
   jz      stock
@@ -96,7 +80,7 @@ stock:
   movss   xmm0, dword ptr [rdi+28h]
   mov     rax, 14008FF7Dh
   jmp     rax
-PlayerMovement_PM_CrashLand_Stub2 ENDP
+PlayerMovement_PM_CrashLand_Stub ENDP
 
 PlayerMovement_Jump_Check_Stub PROC
   mov     rcx, PlayerMovement_BGBunnyHopAuto

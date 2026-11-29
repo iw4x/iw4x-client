@@ -19,8 +19,7 @@ extern "C"
 
   void PlayerMovement_PM_StepSlideMoveStub();
   void PlayerMovement_PM_ProjectVelocityStub();
-  void PlayerMovement_PM_CrashLand_Stub1();
-  void PlayerMovement_PM_CrashLand_Stub2();
+  void PlayerMovement_PM_CrashLand_Stub();
   void PlayerMovement_Jump_Check_Stub();
   void PlayerMovement_PM_LadderMove_PitchStub();
   void PlayerMovement_PM_UpdateSprint_RepressCallStub();

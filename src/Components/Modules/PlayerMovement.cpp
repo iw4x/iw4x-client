@@ -331,12 +331,12 @@ namespace Components
 
     // PM_CrashLand
     //
-    // On x86 we hook the Vec3Scale() call that applies the landing slowdown.
-    // x64 inlines it, twice even (why twice we are not sure), so we jump over
-    // each copy.
+    // On x86 we hook the Vec3Scale() call that applies the slowdown of a
+    // landing without damage. x64 inlines it, so we jump over the inlined
+    // copy. Note that the slowdown of a hard landing (delta of 100 and up)
+    // is inlined on x86 as well and we leave it alone on both.
     //
-    Utils::Hook(0x14008FED6, PlayerMovement_PM_CrashLand_Stub1, HOOK_JUMP).install()->quick();
-    Utils::Hook(0x14008FF78, PlayerMovement_PM_CrashLand_Stub2, HOOK_JUMP).install()->quick();
+    Utils::Hook(0x14008FF78, PlayerMovement_PM_CrashLand_Stub, HOOK_JUMP).install()->quick();
 
     Utils::Hook(0x140087337, PlayerMovement_Jump_Check_Stub, HOOK_JUMP).install()->quick();
 
