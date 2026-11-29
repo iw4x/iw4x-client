@@ -1,4 +1,5 @@
 #include "Compatibility.hpp"
+#include "Bindings.hpp"
 #include "HudElemStrings.hpp"
 #include "ServerCommands.hpp"
 
@@ -260,11 +261,11 @@ namespace Components
     // the server then looks the name up there. Presumably someone decided the
     // names were a waste of bandwidth.
     //
-    // We always send the x86 form and turn it into x64's on the server. But
-    // what about a command that isn't in the table, which x86 is free to name?
-    // That one becomes the empty entry. It's probably fine, seeing that no x64
-    // script can wait on a command outside the table anyway, though we
-    // haven't tried every mod out there.
+    // We always send the x86 form and turn it into x64's on the server. Note
+    // that the server looks the name up in the binding table, which has IW4's
+    // entries at the same indices and also every command that a script has
+    // registered (see PlayerCommands). So a name that isn't there yet has no
+    // script that would be notified, and it becomes the empty entry.
     //
     const auto notifyCommands(std::span(reinterpret_cast<const char* const*>(0x14041EC90), 78));
 
@@ -553,16 +554,9 @@ namespace Components
       return command;
     }
 
-    const auto i(std::ranges::find_if(notifyCommands, [command](const char* name)
-    {
-      return name != nullptr && *name != '\0' && std::strcmp(name, command + 3) == 0;
-    }));
-
-    const auto index(i != notifyCommands.end() ? std::ranges::distance(notifyCommands.begin(), i) : 0);
-
     // A name that isn't in the table becomes the empty entry, 0.
     //
-    std::snprintf(buffer, size, "n %i", static_cast<int>(index));
+    std::snprintf(buffer, size, "n %i", Bindings::Find(command + 3));
     return buffer;
   }
 

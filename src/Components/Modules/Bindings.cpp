@@ -179,8 +179,6 @@ namespace Components
 
   Bindings::Bindings()
   {
-    if (Dedicated::IsEnabled()) return;
-
     // The game's table is a static array of 78 pointers in its data, with no
     // room to grow, so we make our own copy with room for MAX_BINDINGS and
     // point the game at that instead. We allocate it near the image since the
@@ -200,6 +198,12 @@ namespace Components
     //
     Utils::Hook::Displace(0x1400EFCEE, 7, reinterpret_cast<std::uintptr_t>(gameTable), reinterpret_cast<std::uintptr_t>(table));
     Utils::Hook::Detour(0x1400EF600, 5, Find);
+
+    // The rest is about keys, which a dedicated server doesn't have. It does
+    // need the table though, since notifyOnPlayerCommand() adds the commands
+    // that the scripts register to it (see PlayerCommands).
+    //
+    if (Dedicated::IsEnabled()) return;
 
     // x64's bind and unbind print nothing, and its bind seems to only look
     // at the first word of the command, which is no use to us. So we swap in
