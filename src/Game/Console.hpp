@@ -272,7 +272,12 @@ namespace Game
   // dvar. Note that x64 still sets the dvar but compiles out the printing of
   // one, so this prints a lone dvar name the x86 way.
   //
-  bool Dvar_Command();
+  // Note also that we return int, like IW4's qboolean. Its caller,
+  // Cmd_ExecuteSingleCommand(), tests all of eax and a bool false can leave
+  // garbage in the upper bits, which stops it from forwarding an unknown
+  // command to the server.
+  //
+  int Dvar_Command();
 
   // Handle a key press while the console is open.
   //

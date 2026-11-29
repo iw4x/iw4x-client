@@ -2470,11 +2470,11 @@ namespace Game
     Field_AdjustScroll(ScrPlace_GetFullPlacement(), &g_consoleField);
   }
 
-  bool Dvar_Command()
+  int Dvar_Command()
   {
     if (Cmd_Argc() != 1)
     {
-      return Utils::Hook::Call<bool()>(0x1401FBE30)(); // Dvar_Command
+      return Utils::Hook::Call<int()>(0x1401FBE30)(); // Dvar_Command
     }
 
     const dvar_t* dvar(Dvar_FindVar(Cmd_Argv(0)));
