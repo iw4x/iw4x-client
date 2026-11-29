@@ -6639,6 +6639,11 @@ namespace Game
     int topType;
   };
 
+  // Note that x64 drops the three bools that x86 keeps after top: IW4 never
+  // touches anything between top and inparamcount, and it keeps inparamcount
+  // right after top. So we leave them out, which puts the remaining fields
+  // where x64 has them.
+  //
   struct scrVmPub_t
   {
     unsigned int* localVars;
@@ -6646,14 +6651,18 @@ namespace Game
     int function_count;
     function_frame_t* function_frame;
     VariableValue* top;
-    bool debugCode;
-    bool abort_on_error;
-    bool terminal_error;
     unsigned int inparamcount;
     unsigned int outparamcount;
     function_frame_t function_frame_start[32];
     VariableValue stack[2048];
   };
+
+  static_assert(sizeof(function_frame_t) == 0x28);
+  static_assert(offsetof(scrVmPub_t, top) == 0x20);
+  static_assert(offsetof(scrVmPub_t, inparamcount) == 0x28);
+  static_assert(offsetof(scrVmPub_t, outparamcount) == 0x2C);
+  static_assert(offsetof(scrVmPub_t, function_frame_start) == 0x30);
+  static_assert(offsetof(scrVmPub_t, stack) == 0x530);
 
   // Note that this is the x64 layout, which differs from x86's in more than
   // the pointer sizes. There is no error_message and error_index, checksum
