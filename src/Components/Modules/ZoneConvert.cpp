@@ -212,6 +212,18 @@ namespace zone
       if (is.gcount () != static_cast<streamsize> (sizeof (h)))
         return nullopt;
 
+      // Older IW4x versions wrote their fastfiles with their own magic and
+      // format version (see outdated()). Those of the last such version still
+      // turn up in user maps, and they too only ever existed for the x86
+      // game. Their stream is in IW4x's own format, so again the header is
+      // all we can go by, and the converter reads them as they are.
+      //
+      uint32_t x[2];
+      memcpy (x, h, sizeof (x));
+
+      if (x[0] == XFILE_HEADER_IW4X && x[1] == XFILE_VERSION_IW4X)
+        return arch::x86;
+
       // The zone version is at the same place for all three magics. We
       // only know the layout used by this version, so accepting another
       // one and applying the pointer test below would mostly be
@@ -1330,8 +1342,12 @@ namespace zone
     //
     const DWORD frame_interval (16);
 
+    // Return the converter's process handle or NULL with what went wrong in
+    // e. Whether that is the end of the game is up to the caller (see
+    // spawn()).
+    //
     HANDLE
-    start (const step& s)
+    start (const step& s, string& e)
     {
       string c (converter_name);
       string o (s.to.parent_path ().generic_string ());
@@ -1404,25 +1420,13 @@ namespace zone
       // a bit of ambient state and some innocent Win32 call below could
       // replace it.
       //
-      string e (r ? string () : Utils::GetLastWindowsError ());
+      e = r ? string () : Utils::GetLastWindowsError ();
 
       if (l != INVALID_HANDLE_VALUE)
         CloseHandle (l);
 
-      // If one Unlinker cannot even start, trying another fastfile is
-      // unlikely to teach us anything new. This is presumably an
-      // installation problem, or perhaps antivirus got involved, so
-      // stop here.
-      //
-      //
-      // @@: Maybe we should disambiguate the cause?
-      //
       if (!r)
-        fail ("\"{}\" could not be started: {}\n\n"
-              "Antivirus software such as Windows Defender often blocks or "
-              "quarantines it. Add an exclusion for the IW4x folder and start the "
-              "game again.",
-              c, e);
+        return nullptr;
 
       // We only keep the process around so we can wait for it. The
       // initial thread handle has no further use here.
@@ -1458,17 +1462,37 @@ namespace zone
       return {};
     }
 
+    // Run the conversions and return the fastfiles that could not be
+    // converted.
+    //
+    // Note that whatever keeps a converter from running at all is fatal for
+    // IW4x's own fastfiles, since the game cannot start without them. With
+    // fatal false (for the mods' and user maps' fastfiles, see below) we
+    // instead log it and fail the fastfiles concerned.
+    //
     vector<fs::path>
-    spawn (const vector<const step*>& ss, progress& pg)
+    spawn (const vector<const step*>& ss, progress& pg, bool fatal)
     {
       if (!fs::exists (converter_name))
-        fail ("IW4x's own fastfiles are in the x86 layout, which have to be "
-              "converted before the game can read them, and {} was not found "
-              "next to the game.\n\n"
-              "If you did install it, antivirus software such as Windows Defender "
-              "may have quarantined it. Add an exclusion for the IW4x folder and "
-              "start the game again.",
-              converter_name);
+      {
+        if (fatal)
+          fail ("IW4x's own fastfiles are in the x86 layout, which have to be "
+                "converted before the game can read them, and {} was not found "
+                "next to the game.\n\n"
+                "If you did install it, antivirus software such as Windows "
+                "Defender may have quarantined it. Add an exclusion for the IW4x "
+                "folder and start the game again.",
+                converter_name);
+
+        log ("{} was not found next to the game", converter_name);
+
+        vector<fs::path> r;
+
+        for (const step* s: ss)
+          r.push_back (s->from);
+
+        return r;
+      }
 
       // One converter per processor seems like a reasonable place to
       // start. There is one Win32 nuisance though.
@@ -1528,7 +1552,36 @@ namespace zone
         //
         while (rs.size () < l && next < ss.size ())
         {
-          rs.push_back ({start (*ss[next]), next});
+          const step& s (*ss[next]);
+          string e;
+
+          if (HANDLE h = start (s, e); h != nullptr)
+            rs.push_back ({h, next});
+          else
+          {
+            // If one Unlinker cannot even start, trying another fastfile is
+            // unlikely to teach us anything new. This is presumably an
+            // installation problem, or perhaps antivirus got involved, so
+            // stop here. Without fatal we fail this fastfile instead and the
+            // others presumably follow.
+            //
+            //
+            // @@: Maybe we should disambiguate the cause?
+            //
+            if (fatal)
+              fail ("\"{}\" could not be started: {}\n\n"
+                    "Antivirus software such as Windows Defender often blocks or "
+                    "quarantines it. Add an exclusion for the IW4x folder and "
+                    "start the game again.",
+                    converter_name, e);
+
+            log ("could not convert \"{}\": {} could not be started: {}",
+                 s.from.generic_string (), converter_name, e);
+
+            failed.push_back (s.from);
+            pg.finished (++done);
+          }
+
           ++next;
         }
 
@@ -1545,6 +1598,11 @@ namespace zone
 
           pg.running (ns);
         }
+
+        // Nothing to wait for if none of the converters could start.
+        //
+        if (rs.empty ())
+          continue;
 
         // WaitForMultipleObjects() wants just handles, so make that
         // view of the running set. It is small and only lives for this
@@ -1576,11 +1634,38 @@ namespace zone
         // much value in inventing a second scheduler for what is
         // already a fairly exceptional failure.
         //
+        // Without fatal, stop the converters that are still running and fail
+        // their fastfiles along with the ones we haven't started.
+        //
         if (w == WAIT_FAILED)
-          fail ("Waiting for {} failed: {}\n\n"
-                "The game cannot tell whether the fastfiles were converted. Start "
-                "it again.",
-                converter_name, Utils::GetLastWindowsError ());
+        {
+          string e (Utils::GetLastWindowsError ());
+
+          if (fatal)
+            fail ("Waiting for {} failed: {}\n\n"
+                  "The game cannot tell whether the fastfiles were converted. "
+                  "Start it again.",
+                  converter_name, e);
+
+          log ("waiting for {} failed: {}", converter_name, e);
+
+          for (const running& r: rs)
+          {
+            TerminateProcess (r.h, 1);
+            WaitForSingleObject (r.h, 5000);
+            CloseHandle (r.h);
+
+            error_code ec;
+            fs::remove (ss[r.s]->to, ec);
+
+            failed.push_back (ss[r.s]->from);
+          }
+
+          for (; next < ss.size (); ++next)
+            failed.push_back (ss[next]->from);
+
+          break;
+        }
 
         // We asked for any one process, so Windows gives us its index
         // relative to WAIT_OBJECT_0. hs mirrors rs, which makes the
@@ -1667,7 +1752,240 @@ namespace zone
       // lets spawn() assume it has some actual work, which makes its
       // concurrency calculation pleasantly straightforward.
       //
-      return ss.empty () ? vector<fs::path> () : spawn (ss, pg);
+      return ss.empty () ? vector<fs::path> () : spawn (ss, pg, true);
+    }
+  }
+
+  // The mods and user maps.
+  //
+  namespace
+  {
+    // Mods (mods/<name>/mod.ff) and user maps (usermaps/<name>/<name>.ff and
+    // <name>_load.ff) bring their own fastfiles, and almost all of them were
+    // built for the x86 game. These the x64 game cannot load (it reads their
+    // pointers as eight bytes and crashes), so we convert them like our own.
+    //
+    // The difference is that these files come from servers. The client checks
+    // the ones it has against the server's list (see Download) and the user
+    // map hash (see Maps), and a server serves its own, so all of these have
+    // to see the original. So we leave the original where it is and put the
+    // copy under converted_root at the original's path. The game then reads
+    // the copy as long as it is current (see FastFiles).
+    //
+    const fs::path mods_root ("mods");
+    const fs::path usermaps_root ("usermaps");
+
+    // Return where the copy of f goes, or nullopt if f is not a relative path
+    // inside the installation. The names come from fs_game and the servers,
+    // so we check rather than trust them.
+    //
+    optional<fs::path>
+    user_copy (const fs::path& f)
+    {
+      fs::path n (f.lexically_normal ());
+
+      if (n.empty () || n.has_root_path ())
+        return nullopt;
+
+      for (const fs::path& c: n)
+      {
+        if (c == "..")
+          return nullopt;
+      }
+
+      return converted_root / n;
+    }
+
+    // The converter is run by the download thread as well as the main
+    // thread, and two conversions of the same fastfile would write over each
+    // other.
+    //
+    mutex user_mutex;
+
+    bool
+    ensure_user_zone (const fs::path& f, string& e)
+    {
+      lock_guard<mutex> l (user_mutex);
+
+      optional<fs::path> t (user_copy (f));
+
+      if (!t)
+      {
+        e = format ("\"{}\" is not inside the game's directory", f.generic_string ());
+        return false;
+      }
+
+      // Anything not in the x86 layout the game reads as it is (or refuses to,
+      // as it would without us). A copy left over from an earlier x86 version
+      // of the file would no longer be used (stale() says so), but there is
+      // no point keeping it either.
+      //
+      if (probe (f) != arch::x86)
+      {
+        error_code ec;
+        fs::remove (*t, ec);
+
+        return true;
+      }
+
+      if (!stale (f, *t))
+        return true;
+
+      // This is a single fastfile and there is no window to show for it.
+      // Whoever asked (a download, say) has their own way of showing that
+      // something is happening.
+      //
+      const step s {action::convert, f, *t};
+      silent_progress pg;
+
+      if (!spawn ({&s}, pg, false).empty ())
+      {
+        e = format ("\"{}\" could not be converted (see \"{}\")",
+                    f.generic_string (), log_file);
+        return false;
+      }
+
+      return true;
+    }
+
+    optional<string>
+    user_search_path (const fs::path& f)
+    {
+      optional<fs::path> t (user_copy (f));
+
+      // Note that stale() is also true if there is no copy.
+      //
+      error_code ec;
+
+      if (!t || !fs::exists (f, ec) || stale (f, *t))
+        return nullopt;
+
+      string r (t->parent_path ().generic_string () + '/');
+      ranges::replace (r, '/', '\\');
+
+      return r;
+    }
+
+    // At startup we convert the user maps that are already installed, the
+    // same as our own fastfiles. We leave the mods until they are loaded,
+    // since there is usually only one in use.
+    //
+    // There is also some tidying up to do. A copy whose original is gone is
+    // never read again, so we drop it. And if the conversion's revision has
+    // changed, the copies of the user maps are made again below, while those
+    // of the mods are dropped, to be made again once their mod loads.
+    //
+    void
+    plan_user_maps (plan& p)
+    {
+      const bool redo (converted_revision () < conversion_revision);
+
+      if (redo)
+      {
+        const fs::path d (converted_root / mods_root);
+
+        if (error_code ec; fs::is_directory (d, ec))
+        {
+          for (const fs::directory_entry& e: fs::recursive_directory_iterator (d, ec))
+          {
+            if (e.is_regular_file ())
+              p.push_back ({action::remove, e.path (), {}});
+          }
+        }
+      }
+
+      const fs::path d (converted_root / usermaps_root);
+
+      if (error_code ec; fs::is_directory (d, ec))
+      {
+        for (const fs::directory_entry& e: fs::recursive_directory_iterator (d, ec))
+        {
+          if (!e.is_regular_file ())
+            continue;
+
+          if (!fs::exists (e.path ().lexically_relative (converted_root), ec))
+            p.push_back ({action::remove, e.path (), {}});
+        }
+      }
+
+      if (error_code ec; !fs::is_directory (usermaps_root, ec))
+        return;
+
+      for (const fs::directory_entry& m: fs::directory_iterator (usermaps_root))
+      {
+        if (!m.is_directory ())
+          continue;
+
+        for (const fs::directory_entry& e: fs::directory_iterator (m.path ()))
+        {
+          if (!e.is_regular_file () || e.path ().extension () != ".ff")
+            continue;
+
+          fs::path t (converted_root / e.path ());
+          error_code ec;
+
+          if (probe (e.path ()) != arch::x86)
+          {
+            if (fs::exists (t, ec))
+              p.push_back ({action::remove, move (t), {}});
+
+            continue;
+          }
+
+          if (redo || stale (e.path (), t))
+            p.push_back ({action::convert, e.path (), move (t)});
+        }
+      }
+    }
+
+    // Unlike our own fastfiles, the game can start without these. So a user
+    // map that cannot be converted is only logged, and loading it fails
+    // later (see Maps).
+    //
+    void
+    convert_user_maps ()
+    {
+      plan p;
+      plan_user_maps (p);
+
+      if (p.empty ())
+        return;
+
+      vector<const step*> ss;
+
+      for (const step& s: p)
+      {
+        if (s.act == action::convert)
+        {
+          ss.push_back (&s);
+          continue;
+        }
+
+        log ("{} \"{}\"", info (s.act).doing, s.from.generic_string ());
+
+        error_code ec;
+        fs::remove (s.from, ec);
+
+        if (ec)
+          log ("could not remove \"{}\": {}", s.from.generic_string (), ec.message ());
+      }
+
+      log ("converting user maps: {} steps, {} of them conversions",
+           p.size (), ss.size ());
+
+      if (ss.empty ())
+        return;
+
+      vector<fs::path> f;
+
+      {
+        window_progress pg ("IW4x - Converting user maps", ss.size ());
+        f = spawn (ss, pg, false);
+      }
+
+      if (!f.empty ())
+        log ("{} of {} user map fastfiles could not be converted",
+             f.size (), ss.size ());
     }
   }
 
@@ -1768,6 +2086,8 @@ namespace zone
       }
     }
 
+    convert_user_maps ();
+
     record_revision ();
   }
 
@@ -1795,6 +2115,18 @@ namespace Components
   SearchPath (const std::string_view group)
   {
     return zone::search_path (group);
+  }
+
+  bool ZoneConvert::
+  EnsureUserZone (const std::string& file, std::string& error)
+  {
+    return zone::ensure_user_zone (file, error);
+  }
+
+  std::optional<std::string> ZoneConvert::
+  UserZoneSearchPath (const std::string& file)
+  {
+    return zone::user_search_path (file);
   }
 
   ZoneConvert::
