@@ -6431,7 +6431,6 @@ namespace Game
     float bottom;
   };
 
-#pragma pack(push, 4)
   struct SpawnVar
   {
     bool spawnVarsValid;
@@ -6440,7 +6439,12 @@ namespace Game
     int numSpawnVarChars;
     char spawnVarChars[2048];
   };
-#pragma pack(pop)
+
+  // Note that the pointers align SpawnVar to 8 bytes on x64, which pads it
+  // to 0xC10. Packed to 4 bytes, as it is on x86, it would put every
+  // level_locals_t field after it 4 bytes early.
+  //
+  static_assert(sizeof(SpawnVar) == 0xC10);
 
   typedef char mapname_t[40];
 
@@ -10736,6 +10740,8 @@ namespace Game
   static_assert(offsetof(level_locals_t, time) == 0x3C8);
   static_assert(offsetof(level_locals_t, numConnectedClients) == 0x3FC);
   static_assert(offsetof(level_locals_t, spawnVar) == 0x448);
+  static_assert(offsetof(level_locals_t, savepersist) == 0x1058);
+  static_assert(offsetof(level_locals_t, finished) == 0x28F0);
 
   // Note that the game clears level as 0x29A0 bytes when it starts a game
   // (0x2F78 on x86).
