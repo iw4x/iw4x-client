@@ -512,12 +512,21 @@ namespace Components
             OverridenMenus[name] = context->menuStack[i];
           }
 
-          // Note that the menu we replace is open, so ours takes over its
+          // If the menu that we replace is open, then ours takes over its
           // state, the same as in PrepareToUnloadMenu(). Otherwise it stays in
           // the menu stack without being visible. This is what happens when
           // the menus are reloaded while one is open (see ReloadDiskMenus()).
           //
-          MenusFromDisk[name]->window.dynamicFlags[0] = context->menuStack[i]->window.dynamicFlags[0];
+          // Note that the entries past openMenuCount are left over from
+          // closed menus, whose flags no longer say visible. The same menu
+          // can be both open and in such an entry, and taking over the
+          // closed one's flags last would hide it again.
+          //
+          if (static_cast<int>(i) < context->openMenuCount)
+          {
+            MenusFromDisk[name]->window.dynamicFlags[0] = context->menuStack[i]->window.dynamicFlags[0];
+          }
+
           context->menuStack[i] = MenusFromDisk[name];
 
           DebugPrint("In stack - Overrode menu {} ({:X} => {:X})",
