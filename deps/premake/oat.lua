@@ -113,20 +113,14 @@ targets:static_library ("oat",
   buildoptions = _OPTIONS["mingw"] and {"-Wa,-mbig-obj"} or {"/bigobj"},
 
   -- Only what the IW4 menu compiler and weapon loader need. Note that we
-  -- also need the descriptions of the other games, which IGame.cpp lists
-  -- along with IW4's.
+  -- also need the IW4MS description, which IGame.cpp lists along with
+  -- IW4's.
   --
   files =
   {
     "src/Common/Game/IGame.cpp",
-    "src/Common/Game/IW3/GameIW3.cpp",
     "src/Common/Game/IW4/GameIW4.cpp",
     "src/Common/Game/IW4MS/GameIW4MS.cpp",
-    "src/Common/Game/IW5/GameIW5.cpp",
-    "src/Common/Game/QOS/GameQOS.cpp",
-    "src/Common/Game/T4/GameT4.cpp",
-    "src/Common/Game/T5/GameT5.cpp",
-    "src/Common/Game/T6/GameT6.cpp",
     "src/ObjCommon/InfoString/InfoString.cpp",
     "src/ObjCommon/SearchPath/ISearchPath.cpp",
     "src/ObjCommon/SearchPath/SearchPathFilesystem.cpp",
