@@ -76,6 +76,43 @@ namespace Components
     static void Cmd_CallVote_f(Game::gentity_s* ent, const Command::ServerParams* params);
     static void Cmd_Vote_f(Game::gentity_s* ent, const Command::ServerParams* params);
 
+    // gsc: setvotestring (<string>)
+    //      setvotetime (<time>)
+    //      setvoteyescount (<count>)
+    //      setvotenocount (<count>)
+    //
+    // Set the vote's configstrings that the clients draw the vote from (see
+    // CG_DrawVote()). These are x86's builtins, which x64 compiles out along
+    // with the rest of the vote.
+    //
+    // Note that each one also sets the configstrings that come after it (in
+    // the order time, string, yes, no) from the level's vote, the same as
+    // x86. The level's vote itself stays as it is, so what a script sets only
+    // goes to the clients and CheckVote() never sees it.
+    //
+    static void
+    GScr_SetVoteString ();
+
+    static void
+    GScr_SetVoteTime ();
+
+    static void
+    GScr_SetVoteYesCount ();
+
+    static void
+    GScr_SetVoteNoCount ();
+
+    // Set the configstring and the ones after it (see above).
+    //
+    static void
+    SetVoteTime (int time);
+
+    static void
+    SetVoteYesCount (int count);
+
+    static void
+    SetVoteNoCount (int count);
+
     static void CheckVote();
     static void G_RunFrame_Hk();
     static void CalculateRanks_qsort_Hk(void* base, std::size_t count, std::size_t size, int (*compare)(const void*, const void*));

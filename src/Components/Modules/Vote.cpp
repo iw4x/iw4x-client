@@ -4,6 +4,7 @@
 #include "MapRotation.hpp"
 #include "Events.hpp"
 #include "Arena.hpp"
+#include "GSC/Script.hpp"
 
 using namespace Utils::String;
 
@@ -644,6 +645,67 @@ namespace Components
     Game::UI_DrawText(placement, line, std::numeric_limits<int>::max(), font, x, y + size, 1, 1, scale, color, 3);
   }
 
+  void Vote::
+  GScr_SetVoteString ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    Game::SV_SetConfigstring (Game::CS_VOTE_STRING, Game::Scr_GetString (0));
+    SetVoteTime (Level.voteTime);
+  }
+
+  void Vote::
+  GScr_SetVoteTime ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    SetVoteTime (Game::Scr_GetInt (0));
+  }
+
+  void Vote::
+  GScr_SetVoteYesCount ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    SetVoteYesCount (Game::Scr_GetInt (0));
+  }
+
+  void Vote::
+  GScr_SetVoteNoCount ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    SetVoteNoCount (Game::Scr_GetInt (0));
+  }
+
+  void Vote::
+  SetVoteTime (int time)
+  {
+    const std::string s (std::format ("{} {}", time, *Game::sv_serverId_value));
+
+    Game::SV_SetConfigstring (Game::CS_VOTE_TIME, s.c_str ());
+    SetVoteYesCount (Level.voteYes);
+  }
+
+  void Vote::
+  SetVoteYesCount (int count)
+  {
+    Game::SV_SetConfigstring (Game::CS_VOTE_YES,
+                              std::to_string (count).c_str ());
+    SetVoteNoCount (Level.voteNo);
+  }
+
+  void Vote::
+  SetVoteNoCount (int count)
+  {
+    Game::SV_SetConfigstring (Game::CS_VOTE_NO,
+                              std::to_string (count).c_str ());
+  }
+
   Vote::Vote()
   {
     AssertSize(Game::gclient_s, 0x3678);
@@ -684,6 +746,11 @@ namespace Components
 
     ClientCommand::Add("callvote", Cmd_CallVote_f);
     ClientCommand::Add("vote", Cmd_Vote_f);
+
+    GSC::Script::AddFunction ("setvotestring",   GScr_SetVoteString);
+    GSC::Script::AddFunction ("setvotetime",     GScr_SetVoteTime);
+    GSC::Script::AddFunction ("setvoteyescount", GScr_SetVoteYesCount);
+    GSC::Script::AddFunction ("setvotenocount",  GScr_SetVoteNoCount);
 
     Menus::Add("ui_mp/scriptmenus/callvote.menu");
     Menus::Add("ui_mp/scriptmenus/kickplayer.menu");
