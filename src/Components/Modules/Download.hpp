@@ -117,6 +117,7 @@ namespace Components
     static void ModDownloader(ClientDownload* download);
     static void ModDownloaderInternal(ClientDownload* download);
     static bool ParseModList(ClientDownload* download, const std::string& list);
+    static std::string GetFilePath(const ClientDownload* download, const ClientDownload::File& file);
     static bool DownloadFile(ClientDownload* download, unsigned int index);
 
     static void LogFn(char c, void* param);

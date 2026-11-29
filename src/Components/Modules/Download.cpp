@@ -186,6 +186,17 @@ namespace Components
     return true;
   }
 
+  std::string Download::GetFilePath(const ClientDownload* download, const ClientDownload::File& file)
+  {
+    auto path = download->mod_ + "/" + file.name;
+    if (download->isMap_)
+    {
+      path = "usermaps/" + path;
+    }
+
+    return path;
+  }
+
   bool Download::DownloadFile(ClientDownload* download, unsigned int index)
   {
     if (!download || download->files_.size() <= index) return false;
@@ -194,11 +205,7 @@ namespace Components
 
     assert(file.allowed());
 
-    auto path = download->mod_ + "/" + file.name;
-    if (download->isMap_)
-    {
-      path = "usermaps/" + path;
-    }
+    const auto path = GetFilePath(download, file);
 
     if (Utils::IO::FileExists(path))
     {
@@ -406,6 +413,47 @@ namespace Components
         if (download->terminateThread_) return;
 
         mod = std::format("Failed to download file: {}!", download->files_[i].name);
+        download->thread_.detach();
+        download->clear();
+
+        Scheduler::Once([]
+        {
+          Dvar::Var("partyend_reason").set(mod);
+          mod.clear();
+
+          Command::Execute("closemenu mod_download_popmenu");
+          Command::Execute("openmenu menu_xboxlive_partyended");
+        }, Scheduler::Pipeline::CLIENT);
+
+        return;
+      }
+    }
+
+    // Mods and user maps are usually built for x86, so convert their zones
+    // now rather than when they load (see ZoneConvert). Note that this
+    // includes the ones we had already, since we may not have converted them
+    // yet.
+    //
+    for (const auto& file : download->files_)
+    {
+      if (download->terminateThread_) return;
+
+      if (!file.name.ends_with(".ff")) continue;
+
+      Scheduler::Once([name = file.name]
+      {
+        UIDlProgress.set(std::format("Converting {}", name));
+      }, Scheduler::Pipeline::MAIN);
+
+      std::string error;
+
+      if (!ZoneConvert::EnsureUserZone(GetFilePath(download, file), error))
+      {
+        if (download->terminateThread_) return;
+
+        Logger::PrintError(Game::CON_CHANNEL_ERROR, "{}\n", error);
+
+        mod = std::format("Failed to convert file: {}!", file.name);
         download->thread_.detach();
         download->clear();
 
