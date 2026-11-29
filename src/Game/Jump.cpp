@@ -1,5 +1,16 @@
 #include "Jump.hpp"
 
+// The movement dvars that Components::PlayerMovement registers. On x86 it
+// hooks the game's jump code to apply them, but here that code is ours, so
+// we check them ourselves.
+//
+extern "C"
+{
+  extern const Game::dvar_t* PlayerMovement_BGBunnyHopAuto;
+  extern const Game::dvar_t* PlayerMovement_BGDive;
+  extern const Game::dvar_t* PlayerMovement_BGOmnimovementDive;
+}
+
 namespace Game
 {
   const dvar_t* jump_height;
@@ -84,15 +95,18 @@ namespace Game
       ps->velocity[1] = dir[1] * push;
     }
 
-    // Start a dive if the player has the perk and is moving in some
-    // direction, provided there is room for it. Return true if the dive
-    // started.
+    // Start a dive if the player has the perk, which bg_dive waives, and is
+    // moving in some direction, provided there is room for it. Return true
+    // if the dive started.
     //
     bool Jump_StartDive(pmove_s* pm, pml_t* pml)
     {
       playerState_s* ps = pm->ps;
 
-      if ((ps->perks[0] & (1 << PERK_JUMPDIVE)) == 0)
+      const bool unlocked = PlayerMovement_BGDive != nullptr &&
+                            PlayerMovement_BGDive->current.enabled;
+
+      if (!unlocked && (ps->perks[0] & (1 << PERK_JUMPDIVE)) == 0)
       {
         return false;
       }
@@ -105,7 +119,13 @@ namespace Game
       float forward = static_cast<float>(pm->cmd.forwardmove) / 127.0f;
       const float right = static_cast<float>(pm->cmd.rightmove) / 127.0f;
 
-      if (0.0f > forward)
+      // Attenuate a backward dive, unless bg_omnimovementDive says to
+      // launch it at full velocity.
+      //
+      const bool full = PlayerMovement_BGOmnimovementDive != nullptr &&
+                        PlayerMovement_BGOmnimovementDive->current.enabled;
+
+      if (0.0f > forward && !full)
       {
         forward *= 0.3f;
       }
@@ -204,9 +224,13 @@ namespace Game
       return false;
     }
 
-    // Require the jump button to be released before the next jump.
+    // Require the jump button to be released before the next jump, unless
+    // bg_bunnyHopAuto lets the player hold it down.
     //
-    if ((pm->oldcmd.buttons & CMD_BUTTON_UP) != 0)
+    const bool hop = PlayerMovement_BGBunnyHopAuto != nullptr &&
+                   PlayerMovement_BGBunnyHopAuto->current.enabled;
+
+    if ((pm->oldcmd.buttons & CMD_BUTTON_UP) != 0 && !hop)
     {
       pm->cmd.buttons &= ~CMD_BUTTON_UP;
       return false;

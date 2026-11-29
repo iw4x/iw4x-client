@@ -20,7 +20,6 @@ extern "C"
   void PlayerMovement_PM_StepSlideMoveStub();
   void PlayerMovement_PM_ProjectVelocityStub();
   void PlayerMovement_PM_CrashLand_Stub();
-  void PlayerMovement_Jump_Check_Stub();
   void PlayerMovement_PM_LadderMove_PitchStub();
   void PlayerMovement_PM_UpdateSprint_RepressCallStub();
   void PlayerMovement_CL_KeyMove_SprintBit_Stub();
@@ -29,10 +28,8 @@ extern "C"
   void PlayerMovement_PM_WalkMove_SprintStrafeStub();
   void PlayerMovement_PM_SetMovementDir_ClampStub();
   void PlayerMovement_PM_SetStrafeCondition_Stub();
-  void PlayerMovement_Jump_CheckDive_PerkGate_Stub();
   void PlayerMovement_PM_GetMaxSpeed_BackDiagonal_Stub();
   void PlayerMovement_PM_GetMaxSpeed_BackPure_Stub();
-  void PlayerMovement_Jump_CheckDive_BackDiveVelocity_Stub();
 }
 
 namespace Components

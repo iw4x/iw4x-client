@@ -338,7 +338,10 @@ namespace Components
     //
     Utils::Hook(0x14008FF78, PlayerMovement_PM_CrashLand_Stub, HOOK_JUMP).install()->quick();
 
-    Utils::Hook(0x140087337, PlayerMovement_Jump_Check_Stub, HOOK_JUMP).install()->quick();
+    // Note that bg_bunnyHopAuto, bg_dive, and bg_omnimovementDive hook
+    // Jump_Check() and Jump_Start() on x86. Here Dvar replaces those with our
+    // own (see Game::Jump_Check()), which checks the three dvars instead.
+    //
 
     // Disable player collision with out of bound barriers
     Utils::Hook(0x140094315, PmoveSingle_Stub, HOOK_CALL).install()->quick();          // single PmoveSingle call inside Pmove
@@ -425,21 +428,6 @@ namespace Components
     //
     Utils::Hook(0x14009060D, PlayerMovement_PM_GetMaxSpeed_BackDiagonal_Stub, HOOK_JUMP).install()->quick();
     Utils::Hook(0x14009062B, PlayerMovement_PM_GetMaxSpeed_BackPure_Stub, HOOK_JUMP).install()->quick();
-
-    // Dive unlock
-    //
-    // Bypass the specialty_jumpdive perk check at the top of Jump_CheckDive.
-    //
-    // Note that x64 inlines Jump_CheckDive() into Jump_Check().
-    //
-    Utils::Hook(0x14008773A, PlayerMovement_Jump_CheckDive_PerkGate_Stub, HOOK_JUMP).install()->quick();
-
-    // Full-velocity backward dive
-    //
-    // Skip the 0.3x backward-dive attenuation so backward dives launch at full
-    // perk_diveVelocity.
-    //
-    Utils::Hook(0x140087788, PlayerMovement_Jump_CheckDive_BackDiveVelocity_Stub, HOOK_JUMP).install()->quick();
 
     GSC::Script::AddMethod("IsSprinting", GScr_IsSprinting);
   }

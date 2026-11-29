@@ -3,12 +3,9 @@ option casemap:none
 EXTERN PlayerMovement_BGBounces:QWORD
 EXTERN PlayerMovement_BGBouncesAllAngles:QWORD
 EXTERN PlayerMovement_BGDisableLandingSlowdown:QWORD
-EXTERN PlayerMovement_BGBunnyHopAuto:QWORD
 EXTERN PlayerMovement_BGLadderFixedInput:QWORD
 EXTERN PlayerMovement_BGSprintIgnoreRepress:QWORD
 EXTERN PlayerMovement_BGOmnimovement:QWORD
-EXTERN PlayerMovement_BGDive:QWORD
-EXTERN PlayerMovement_BGOmnimovementDive:QWORD
 
 .code
 
@@ -81,25 +78,6 @@ stock:
   mov     rax, 14008FF7Dh
   jmp     rax
 PlayerMovement_PM_CrashLand_Stub ENDP
-
-PlayerMovement_Jump_Check_Stub PROC
-  mov     rcx, PlayerMovement_BGBunnyHopAuto
-  test    rcx, rcx
-  jz      stock
-  cmp     byte ptr [rcx+10h], 1
-  je      autoHop
-
-stock:
-  test    dword ptr [rdi+34h], 400h
-  jz      autoHop
-
-  mov     rcx, 140087340h
-  jmp     rcx
-
-autoHop:
-  mov     rcx, 14008735Eh
-  jmp     rcx
-PlayerMovement_Jump_Check_Stub ENDP
 
 PlayerMovement_PM_LadderMove_PitchStub PROC
   mov     rax, PlayerMovement_BGLadderFixedInput
@@ -252,22 +230,6 @@ done:
   jmp     r10
 PlayerMovement_PM_SetStrafeCondition_Stub ENDP
 
-PlayerMovement_Jump_CheckDive_PerkGate_Stub PROC
-  mov     rax, PlayerMovement_BGDive
-  test    rax, rax
-  jz      stock
-  cmp     byte ptr [rax+10h], 0
-  je      stock
-
-  mov     rax, 140087742h
-  jmp     rax
-
-stock:
-  xor     dil, dil
-  mov     rax, 1400878D8h
-  jmp     rax
-PlayerMovement_Jump_CheckDive_PerkGate_Stub ENDP
-
 GetMaxSpeedBack MACRO back
   LOCAL stock
   mov     rax, PlayerMovement_BGOmnimovement
@@ -295,21 +257,5 @@ PlayerMovement_PM_GetMaxSpeed_BackDiagonal_Stub ENDP
 PlayerMovement_PM_GetMaxSpeed_BackPure_Stub PROC
   GetMaxSpeedBack 140090632h
 PlayerMovement_PM_GetMaxSpeed_BackPure_Stub ENDP
-
-PlayerMovement_Jump_CheckDive_BackDiveVelocity_Stub PROC
-  mov     rax, PlayerMovement_BGOmnimovementDive
-  test    rax, rax
-  jz      stock
-  cmp     byte ptr [rax+10h], 0
-  jne     done
-
-stock:
-  mov     rax, 140363E5Ch
-  mulss   xmm2, dword ptr [rax]
-
-done:
-  mov     rax, 140087790h
-  jmp     rax
-PlayerMovement_Jump_CheckDive_BackDiveVelocity_Stub ENDP
 
 END
