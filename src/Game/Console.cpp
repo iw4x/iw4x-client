@@ -2470,6 +2470,34 @@ namespace Game
     Field_AdjustScroll(ScrPlace_GetFullPlacement(), &g_consoleField);
   }
 
+  bool Dvar_Command()
+  {
+    if (Cmd_Argc() != 1)
+    {
+      return Utils::Hook::Call<bool()>(0x1401FBE30)(); // Dvar_Command
+    }
+
+    const dvar_t* dvar(Dvar_FindVar(Cmd_Argv(0)));
+
+    if (dvar == nullptr)
+    {
+      return false;
+    }
+
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "\"%s\" is: \"%s^7\" default: \"%s^7\"\n", dvar->name, Dvar_DisplayableValue(dvar), Dvar_ValueToString(dvar, dvar->reset));
+
+    if (!Dvar_ValuesEqual(dvar->type, dvar->current, dvar->latched))
+    {
+      Com_Printf(CON_CHANNEL_DONT_FILTER, "latched: \"%s\"\n", Dvar_ValueToString(dvar, dvar->latched));
+    }
+
+    char buf[1024];
+    int lineCount;
+    Com_Printf(CON_CHANNEL_SYSTEM, "  %s\n", Dvar_DomainToString(dvar->type, dvar->domain, buf, sizeof(buf), &lineCount));
+
+    return true;
+  }
+
   bool Con_CancelAutoComplete()
   {
     if (conDrawInputGlob.matchIndex < 0 || conDrawInputGlob.autoCompleteChoice[0] == '\0')

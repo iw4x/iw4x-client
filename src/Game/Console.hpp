@@ -268,6 +268,12 @@ namespace Game
   //
   void Con_EchoCommand();
 
+  // Handle a command that names a dvar, returning false if there is no such
+  // dvar. Note that x64 still sets the dvar but compiles out the printing of
+  // one, so this prints a lone dvar name the x86 way.
+  //
+  bool Dvar_Command();
+
   // Handle a key press while the console is open.
   //
   void Console_Key(int localClientNum, int key);

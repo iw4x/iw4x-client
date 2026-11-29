@@ -939,6 +939,10 @@ namespace Components
     Utils::Hook(0x1400EEFC6, R_TextHeight_Hk, HOOK_CALL).install()->quick();
     Utils::Hook(0x1400EF045, CL_DrawTextWithCursor_Hk, HOOK_CALL).install()->quick();
 
+    // Print a dvar that the console names (see Game::Dvar_Command()).
+    //
+    Utils::Hook(0x1401E7452, Game::Dvar_Command, HOOK_CALL).install()->quick(); // Cmd_ExecuteSingleCommand
+
 #ifdef _DEBUG
     Command::AddRaw("con_echo", Game::Con_EchoCommand);
 #endif
