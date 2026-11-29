@@ -422,11 +422,16 @@ namespace Components
           }
           else
           {
-            // Note that the menu we put back is open now, so it takes over
-            // the state of ours. Otherwise it stays in the menu stack without
-            // being visible (main_text, say, once we leave it to mod.ff).
+            // If ours is open, then the menu that we put back takes over its
+            // state. Otherwise it stays in the menu stack without being
+            // visible (main_text, say, once we leave it to mod.ff). As in
+            // AfterLoadedMenuFromDisk(), only an open entry's state counts.
             //
-            replacement->window.dynamicFlags[0] = context->menuStack[i]->window.dynamicFlags[0];
+            if (static_cast<int>(i) < context->openMenuCount)
+            {
+              replacement->window.dynamicFlags[0] = context->menuStack[i]->window.dynamicFlags[0];
+            }
+
             context->menuStack[i] = replacement;
           }
         }
