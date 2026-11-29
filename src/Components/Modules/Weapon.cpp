@@ -144,14 +144,14 @@ namespace Components
   // of its own, a copy of the fastfile's. That's probably what the raw file
   // says anyway in most cases, and it at least keeps the indices in step.
   //
+  // Note that a mod can add a weapon that only has a raw file. For such a
+  // weapon IW4 finds its default one, which we must not return in place
+  // of the raw file, since the caller no longer checks for it.
+  //
   Game::XAssetHeader Weapon::LoadWeaponCompleteDef(const Game::XAssetType type, const char* name)
   {
     auto header (Game::DB_FindXAssetHeader(type, name));
-
-    if (!header.weapon)
-    {
-      return header;
-    }
+    const bool missing (!header.weapon || Game::DB_IsXAssetDefault(type, name));
 
     // The raw files are in the iwds, which only the search path covers.
     //
@@ -167,7 +167,7 @@ namespace Components
 
     if (size < 0)
     {
-      return header;
+      return missing ? Game::XAssetHeader {} : header;
     }
 
     if (auto weapon = LoadRawWeapon(path, name))
@@ -178,6 +178,12 @@ namespace Components
       RawWeaponFiles[name] = std::move(*weapon);
 
       return header;
+    }
+
+    if (missing)
+    {
+      Logger::Warning(Game::CON_CHANNEL_FILES, "Could not load weapon {} from {}\n", name, path);
+      return {};
     }
 
     Logger::Warning(Game::CON_CHANNEL_FILES, "Could not load weapon {} from {}, using the fastfile's\n", name, path);
@@ -881,6 +887,15 @@ namespace Components
     // LoadWeaponCompleteDef()).
     //
     Utils::Hook(0x14009C950, LoadWeaponCompleteDef, HOOK_CALL).install()->quick(); // BG_GetWeaponIndexForName
+
+    // After that IW4 looks the weapon up once more and drops it if the
+    // fastfiles don't have it, even if we have just loaded its raw file. So
+    // we remove the check, the same as on x86. LoadWeaponCompleteDef() returns
+    // NULL for a weapon that is really missing.
+    //
+    Utils::Hook::Nop(0x14009C969, 5); // DB_FindXAssetHeader
+    Utils::Hook::Nop(0x14009C976, 5); // DB_IsXAssetDefault
+    Utils::Hook::Nop(0x14009C97D, 2); // jnz
 
     // Automatically register weapons, even if the level is not loading
     Utils::Hook::Nop(0x1401884B7, 2); // G_GetWeaponIndexForName
