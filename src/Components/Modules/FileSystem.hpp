@@ -176,5 +176,30 @@ namespace Components
     static int FS_FOpenFileReadForThread_Hk (const char* filename, Game::fileHandle_t* file, int thread);
     static int SEH_GetCurrentLanguage_Hk ();
     static void Image_LoadError (Game::errorParm_t error, const char* fmt, const char* name);
+
+    // Copy server's referenced iwd names in FS_CompareIwds() without
+    // overrunning its buffers.
+    //
+    // The names come from the server and IW4 never checks their length, yet
+    // it copies each one whole into a MAX_QPATH buffer on the stack (with
+    // strcpy() that x64 inlines). So a name of 64 characters and up, which
+    // a mod's iwd under usermaps/ can easily have, overwrites the stack. The
+    // client then crashes while it connects. The same goes for the usermap's
+    // directory, which IW4 copies with I_strncpyz() into a MAX_OSPATH buffer
+    // but with the name length as the buffer size.
+    //
+    // So we copy them the same way but truncate to the buffer size. Note
+    // that IW4 only uses these copies to recognize the iwds that it ships (by
+    // name parts like '_svr_' and 'localized_'), while the search for the iwd
+    // and the list of missing ones use the server's name as is. Shipped names
+    // are all well within MAX_QPATH, so the truncation should change nothing
+    // beyond the crash.
+    //
+    // Note that the arguments follow the registers that IW4 has them in at
+    // the copies, which is why the order differs between the hooks.
+    //
+    static void FS_CompareIwds_strcpy_Hk (const char* name, char* dest);
+    static void FS_CompareIwds_Localized_Hk (void*, const char* name, char* dest);
+    static void FS_CompareIwds_I_strncpyz_Hk (char* dest, const char* name, int size);
   };
 }

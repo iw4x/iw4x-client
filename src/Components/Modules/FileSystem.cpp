@@ -614,6 +614,32 @@ namespace Components
                    name, f, ls);
   }
 
+  void FileSystem::
+  FS_CompareIwds_strcpy_Hk (const char* name, char* dest)
+  {
+    Game::I_strncpyz (dest, name, MAX_QPATH);
+  }
+
+  void FileSystem::
+  FS_CompareIwds_Localized_Hk (void*, const char* name, char* dest)
+  {
+    // IW4 copies the whole name and then cuts it off right after
+    // "localized_", which it has already found in the name. Note that the
+    // cut alone also writes past the buffer if "localized_" ends beyond it.
+    //
+    const char* l (std::strstr (name, "localized_"));
+    assert (l != nullptr);
+
+    std::size_t n (l - name + std::strlen ("localized_"));
+    Game::I_strncpyz (dest, name, static_cast<int> (std::min<std::size_t> (n + 1, MAX_QPATH)));
+  }
+
+  void FileSystem::
+  FS_CompareIwds_I_strncpyz_Hk (char* dest, const char* name, int size)
+  {
+    Game::I_strncpyz (dest, name, std::min (size, MAX_OSPATH));
+  }
+
   const char* FileSystem::Sys_DefaultCDPath_Hk()
   {
     return Sys_DefaultInstallPath_Hk();
@@ -831,6 +857,26 @@ namespace Components
 
     Utils::Hook (0x140037AC3, Image_LoadError, HOOK_CALL).install ()->quick (); // Delayed image load: Com_Error().
     Utils::Hook (0x140037BC9, Image_LoadError, HOOK_CALL).install ()->quick (); // Load_Texture: Com_Error().
+
+    // Bound server's iwd names copies in FS_CompareIwds() (see
+    // FS_CompareIwds_strcpy_Hk()).
+    //
+    // Each inlined strcpy() is a loop that copies through the difference
+    // between the two pointers, and our call goes in place of the
+    // subtraction, with the source and destination already in the argument
+    // registers. Nothing after the loops reads the volatile registers that
+    // our call clobbers, except for the localized name copy, which then
+    // stores the terminator through rax and cl. We do the cut ourselves, so
+    // that store goes as well.
+    //
+    Utils::Hook (0x1401FCD52, FS_CompareIwds_strcpy_Hk, HOOK_CALL).install ()->quick (); // Lowercase name for '_svr_'.
+    Utils::Hook::Nop (0x1401FCD57, 0x17);
+    Utils::Hook (0x1401FCF13, FS_CompareIwds_Localized_Hk, HOOK_CALL).install ()->quick (); // Name up to 'localized_'.
+    Utils::Hook::Nop (0x1401FCF18, 0x1A);
+    Utils::Hook::Nop (0x1401FCF39, 4);
+    Utils::Hook (0x1401FCF63, FS_CompareIwds_strcpy_Hk, HOOK_CALL).install ()->quick (); // Name past 'localized_'.
+    Utils::Hook::Nop (0x1401FCF68, 0x16);
+    Utils::Hook (0x1401FCDEE, FS_CompareIwds_I_strncpyz_Hk, HOOK_CALL).install ()->quick (); // Usermap directory.
 
     // Make the exe run from a folder other than the game folder
     //
