@@ -540,9 +540,18 @@ namespace Components
     Utils::Hook::Set<BYTE>(0x14024B307, 0xEB);
     Utils::Hook(0x1401ADD54, 0x1401ADEC8, HOOK_JUMP).install()->quick();
 
-    // Note that on x86 we also remove the 'impure stats' check, which x64
-    // compiles out. And there we remove the activeAction execution and the
-    // bind protection, neither of which x64 has.
+    // Remove the 'impure stats' check, the same as on x86. Once we load a
+    // script that IW4 doesn't ship, it refuses to change the stats from
+    // script: setPlayerData() and createLootMail() raise a script error
+    // instead. So a script mod's bots never get their rank and player card,
+    // and without developer_script we don't even see the error.
+    //
+    Utils::Hook::Set<BYTE>(0x14021D150, 0x33); // xor eax, eax
+    Utils::Hook::Set<BYTE>(0x14021D151, 0xC0);
+    Utils::Hook::Set<BYTE>(0x14021D152, 0xC3); // ret
+
+    // Note that on x86 we also remove the activeAction execution and the bind
+    // protection, neither of which x64 has.
     //
 
     // Bring back sv_pure, defaulting to 0 the same as on x86.
