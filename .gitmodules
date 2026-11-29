@@ -50,3 +50,4 @@
 [submodule "deps/oat"]
 	path = deps/oat
 	url = https://github.com/iw4x-x64/oat.git
+	branch = iw4x
