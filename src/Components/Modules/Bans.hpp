@@ -31,5 +31,14 @@ namespace Components
     static void SaveBans(const BanList* list);
 
     static void AddServerCommands();
+
+    // gsc: ban (<client number>)
+    //
+    // Queue the banClient command for the client, the same as x86. This is
+    // x86's builtin, which x64 compiles out along with the command (see
+    // AddServerCommands() for ours).
+    //
+    static void
+    GScr_Ban ();
   };
 }

@@ -1,5 +1,6 @@
 #include "Bans.hpp"
 #include "Events.hpp"
+#include "GSC/Script.hpp"
 
 namespace Components
 {
@@ -323,8 +324,20 @@ namespace Components
     });
   }
 
+  void Bans::
+  GScr_Ban ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    const std::string c (std::format ("banClient {}\n", Game::Scr_GetInt (0)));
+    Game::Cbuf_AddText (0, c.c_str ());
+  }
+
   Bans::Bans()
   {
     Events::OnSVInit(AddServerCommands);
+
+    GSC::Script::AddFunction ("ban", GScr_Ban);
   }
 }
