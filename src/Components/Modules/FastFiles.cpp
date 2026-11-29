@@ -610,11 +610,30 @@ namespace Components
     // accept the magic?), and dropping the jump to the failure is all it
     // takes.
     //
-    // Note that on x86 we also accept any header and skip the hash checks of
-    // signed zones, but those are only needed for our zones in the x86
-    // format.
+    // Note that on x86 we also accept any header, which only our zones in the
+    // x86 format need.
     //
     Utils::Hook::Nop(0x140118066, 2);
+
+    // Skip the hash checks of signed zones, the same as x86 does.
+    //
+    // A signed zone hashes its subheader, signs that hash, and keeps a hash
+    // table for each group of blocks. Some zones that x86 loads fail these
+    // checks, for example a stock zone renamed with the name in its subheader
+    // patched to match (the patched name no longer matches the signed hash).
+    // So, as on x86, we drop the jumps to the failure after the subheader
+    // hash, the signature, and the group hash table, and keep the name check
+    // and the hash check of each block.
+    //
+    // Note that x64 has two copies of these checks, one for zones and one for
+    // the playlist zone, the same as x86.
+    //
+    Utils::Hook::Nop(0x14011769A, 2); // zone, subheader hash
+    Utils::Hook::Nop(0x1401176AB, 2); // zone, signature
+    Utils::Hook::Nop(0x14011773E, 2); // zone, group hash table
+    Utils::Hook::Nop(0x14012AFEA, 2); // playlist, subheader hash
+    Utils::Hook::Nop(0x14012AFFB, 2); // playlist, signature
+    Utils::Hook::Nop(0x14012B08E, 2); // playlist, group hash table
 
     // Fix fastfile progress
     //
