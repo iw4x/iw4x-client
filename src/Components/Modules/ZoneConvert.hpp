@@ -10,20 +10,24 @@ namespace Components
     static std::string
     SearchPath (std::string_view group);
 
-    // Make sure that a mod's or user map's fastfile (mods/<name>/mod.ff, say)
-    // has a current copy in the x64 layout if it needs one, converting it if
-    // necessary. Return false with what went wrong in error if it couldn't be
-    // converted. Note that this may take a few seconds.
+    // Bring the user fastfile's x64 copy up to date, converting the fastfile
+    // if it is in the x86 layout. A user fastfile is one that a mod brings
+    // (mods/<name>/mod.ff), and so are a user map's two. Return nullopt if
+    // IW4 can then read the fastfile, be it from the copy, be it as it is.
+    // Otherwise, return what went wrong.
     //
-    static bool
-    EnsureUserZone (const std::string& file, std::string& error);
-
-    // Return the directory of the current x64 copy of a mod's or user map's
-    // fastfile, the way the game puts the file name after it, or nullopt if
-    // there is none. This only looks at the files, so it's cheap enough to
-    // call wherever the game looks for a zone.
+    // Note that a conversion takes a few seconds, and the caller waits for
+    // it.
     //
     static std::optional<std::string>
-    UserZoneSearchPath (const std::string& file);
+    UpdateUserZone (const std::filesystem::path& file);
+
+    // Return the directory that holds the fastfile's current x64 copy, with
+    // the trailing backslash that IW4 puts the file name after. Return nullopt
+    // if there is no current copy. Note that this only looks at the file
+    // times, so it's cheap enough to call wherever IW4 looks for a zone.
+    //
+    static std::optional<std::string>
+    UserZoneSearchPath (const std::filesystem::path& file);
   };
 }

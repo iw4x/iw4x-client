@@ -212,16 +212,21 @@ namespace zone
       if (is.gcount () != static_cast<streamsize> (sizeof (h)))
         return nullopt;
 
-      // Older IW4x versions wrote their fastfiles with their own magic and
-      // format version (see outdated()). Those of the last such version still
-      // turn up in user maps, and they too only ever existed for the x86
-      // game. Their stream is in IW4x's own format, so again the header is
-      // all we can go by, and the converter reads them as they are.
+      // Older IW4x versions wrote their fastfiles with an IW4x magic and
+      // format version (see outdated()). The fastfiles that the last such
+      // version wrote still turn up in mods and user maps, and they too only
+      // ever existed for x86. Their stream is in IW4x's format, so again the
+      // header is the only thing that we can go by, and the converter reads
+      // them as they are.
       //
-      uint32_t x[2];
-      memcpy (x, h, sizeof (x));
+      // Note that this holds for IW4x's fastfiles too, should one of them
+      // still have such a header. IW4 can't load it as it is, so it gets
+      // converted like the rest (see plan_conversion()).
+      //
+      uint32_t w[2];
+      memcpy (w, h, sizeof (w));
 
-      if (x[0] == XFILE_HEADER_IW4X && x[1] == XFILE_VERSION_IW4X)
+      if (w[0] == XFILE_HEADER_IW4X && w[1] == XFILE_VERSION_IW4X)
         return arch::x86;
 
       // The zone version is at the same place for all three magics. We
@@ -1342,9 +1347,9 @@ namespace zone
     //
     const DWORD frame_interval (16);
 
-    // Return the converter's process handle or NULL with what went wrong in
-    // e. Whether that is the end of the game is up to the caller (see
-    // spawn()).
+    // Return the converter's process handle. Return NULL if it could not be
+    // started, with what went wrong in e. Whether IW4x can carry on is then
+    // up to the caller (see spawn()).
     //
     HANDLE
     start (const step& s, string& e)
@@ -1462,29 +1467,49 @@ namespace zone
       return {};
     }
 
+    // What to do when a converter cannot run at all, as opposed to failing
+    // to convert its fastfile.
+    //
+    // For IW4x's fastfiles this is the end, since IW4 cannot start without
+    // them. It does start without the mods' and user maps' fastfiles, so for
+    // these we log it and fail the ones concerned (see below).
+    //
+    enum class severity
+    {
+      fatal,
+      recoverable
+    };
+
+    // Fail with the message m if s is fatal. Otherwise, log l, which says the
+    // same as a log line.
+    //
+    void
+    report (severity s, const string& m, const string& l)
+    {
+      if (s == severity::fatal)
+        fail (m);
+
+      log (l);
+    }
+
     // Run the conversions and return the fastfiles that could not be
     // converted.
     //
-    // Note that whatever keeps a converter from running at all is fatal for
-    // IW4x's own fastfiles, since the game cannot start without them. With
-    // fatal false (for the mods' and user maps' fastfiles, see below) we
-    // instead log it and fail the fastfiles concerned.
-    //
     vector<fs::path>
-    spawn (const vector<const step*>& ss, progress& pg, bool fatal)
+    spawn (const vector<const step*>& ss, progress& pg, severity sv)
     {
       if (!fs::exists (converter_name))
       {
-        if (fatal)
-          fail ("IW4x's own fastfiles are in the x86 layout, which have to be "
-                "converted before the game can read them, and {} was not found "
-                "next to the game.\n\n"
-                "If you did install it, antivirus software such as Windows "
-                "Defender may have quarantined it. Add an exclusion for the IW4x "
-                "folder and start the game again.",
-                converter_name);
-
-        log ("{} was not found next to the game", converter_name);
+        report (sv,
+                format ("IW4x's own fastfiles are in the x86 layout, which "
+                        "have to be converted before the game can read them, "
+                        "and {} was not found next to the game.\n\n"
+                        "If you did install it, antivirus software such as "
+                        "Windows Defender may have quarantined it. Add an "
+                        "exclusion for the IW4x folder and start the game "
+                        "again.",
+                        converter_name),
+                format ("{} was not found next to the game", converter_name));
 
         vector<fs::path> r;
 
@@ -1562,21 +1587,21 @@ namespace zone
             // If one Unlinker cannot even start, trying another fastfile is
             // unlikely to teach us anything new. This is presumably an
             // installation problem, or perhaps antivirus got involved, so
-            // stop here. Without fatal we fail this fastfile instead and the
-            // others presumably follow.
+            // stop here. If we may carry on, then we fail this fastfile
+            // instead, and the others presumably follow.
             //
+            // @@ Maybe we should disambiguate the cause?
             //
-            // @@: Maybe we should disambiguate the cause?
-            //
-            if (fatal)
-              fail ("\"{}\" could not be started: {}\n\n"
-                    "Antivirus software such as Windows Defender often blocks or "
-                    "quarantines it. Add an exclusion for the IW4x folder and "
-                    "start the game again.",
-                    converter_name, e);
-
-            log ("could not convert \"{}\": {} could not be started: {}",
-                 s.from.generic_string (), converter_name, e);
+            report (sv,
+                    format ("\"{}\" could not be started: {}\n\n"
+                            "Antivirus software such as Windows Defender "
+                            "often blocks or quarantines it. Add an "
+                            "exclusion for the IW4x folder and start the "
+                            "game again.",
+                            converter_name, e),
+                    format ("could not convert \"{}\": {} could not be "
+                            "started: {}",
+                            s.from.generic_string (), converter_name, e));
 
             failed.push_back (s.from);
             pg.finished (++done);
@@ -1599,7 +1624,7 @@ namespace zone
           pg.running (ns);
         }
 
-        // Nothing to wait for if none of the converters could start.
+        // Nothing to wait for if no converter could start.
         //
         if (rs.empty ())
           continue;
@@ -1634,20 +1659,19 @@ namespace zone
         // much value in inventing a second scheduler for what is
         // already a fairly exceptional failure.
         //
-        // Without fatal, stop the converters that are still running and fail
-        // their fastfiles along with the ones we haven't started.
+        // If we may carry on, then stop the converters that are still running
+        // and fail their fastfiles along with those that are yet to start.
         //
         if (w == WAIT_FAILED)
         {
-          string e (Utils::GetLastWindowsError ());
+          const string e (Utils::GetLastWindowsError ());
 
-          if (fatal)
-            fail ("Waiting for {} failed: {}\n\n"
-                  "The game cannot tell whether the fastfiles were converted. "
-                  "Start it again.",
-                  converter_name, e);
-
-          log ("waiting for {} failed: {}", converter_name, e);
+          report (sv,
+                  format ("Waiting for {} failed: {}\n\n"
+                          "The game cannot tell whether the fastfiles were "
+                          "converted. Start it again.",
+                          converter_name, e),
+                  format ("waiting for {} failed: {}", converter_name, e));
 
           for (const running& r: rs)
           {
@@ -1752,7 +1776,9 @@ namespace zone
       // lets spawn() assume it has some actual work, which makes its
       // concurrency calculation pleasantly straightforward.
       //
-      return ss.empty () ? vector<fs::path> () : spawn (ss, pg, true);
+      return ss.empty ()
+        ? vector<fs::path> ()
+        : spawn (ss, pg, severity::fatal);
     }
   }
 
@@ -1761,103 +1787,97 @@ namespace zone
   namespace
   {
     // Mods (mods/<name>/mod.ff) and user maps (usermaps/<name>/<name>.ff and
-    // <name>_load.ff) bring their own fastfiles, and almost all of them were
-    // built for the x86 game. These the x64 game cannot load (it reads their
-    // pointers as eight bytes and crashes), so we convert them like our own.
+    // <name>_load.ff) come with fastfiles, and almost all of them were built
+    // for x86. x64 cannot load these (it reads their pointers as eight bytes
+    // and crashes), so we convert them like IW4x's fastfiles.
     //
     // The difference is that these files come from servers. The client checks
-    // the ones it has against the server's list (see Download) and the user
-    // map hash (see Maps), and a server serves its own, so all of these have
-    // to see the original. So we leave the original where it is and put the
-    // copy under converted_root at the original's path. The game then reads
-    // the copy as long as it is current (see FastFiles).
+    // the files that it has against the server's list (see Download) and the
+    // user map hash (see Maps), and a server serves the files that it has, so
+    // all of these have to see the original. So we leave the original where
+    // it is and put the copy under converted_root at the original's path. IW4
+    // then reads the copy as long as it is current (see FastFiles).
     //
     const fs::path mods_root ("mods");
     const fs::path usermaps_root ("usermaps");
 
-    // Return where the copy of f goes, or nullopt if f is not a relative path
+    // Return where f's copy goes. Return nullopt if f is not a relative path
     // inside the installation. The names come from fs_game and the servers,
-    // so we check rather than trust them.
+    // so we check them and don't trust them.
     //
     optional<fs::path>
     user_copy (const fs::path& f)
     {
-      fs::path n (f.lexically_normal ());
+      const fs::path n (f.lexically_normal ());
 
       if (n.empty () || n.has_root_path ())
         return nullopt;
 
-      for (const fs::path& c: n)
-      {
-        if (c == "..")
-          return nullopt;
-      }
+      if (ranges::find (n, fs::path ("..")) != n.end ())
+        return nullopt;
 
       return converted_root / n;
     }
 
     // The converter is run by the download thread as well as the main
-    // thread, and two conversions of the same fastfile would write over each
-    // other.
+    // thread, and two conversions that write one fastfile would write over
+    // each other.
     //
     mutex user_mutex;
 
-    bool
-    ensure_user_zone (const fs::path& f, string& e)
+    // See ZoneConvert::UpdateUserZone() for details.
+    //
+    optional<string>
+    update_user_zone (const fs::path& f)
     {
       lock_guard<mutex> l (user_mutex);
 
-      optional<fs::path> t (user_copy (f));
+      const optional<fs::path> t (user_copy (f));
 
       if (!t)
-      {
-        e = format ("\"{}\" is not inside the game's directory", f.generic_string ());
-        return false;
-      }
+        return format ("\"{}\" is not inside the game's directory",
+                       f.generic_string ());
 
-      // Anything not in the x86 layout the game reads as it is (or refuses to,
-      // as it would without us). A copy left over from an earlier x86 version
-      // of the file would no longer be used (stale() says so), but there is
-      // no point keeping it either.
+      // A fastfile that is not in the x86 layout IW4 reads as it is. If it
+      // can't, then it refuses the fastfile the same as it would without us.
+      // A copy that an earlier x86 version left behind is no longer read
+      // (stale() says so), and we drop it while at it.
       //
       if (probe (f) != arch::x86)
       {
         error_code ec;
         fs::remove (*t, ec);
 
-        return true;
+        return nullopt;
       }
 
       if (!stale (f, *t))
-        return true;
+        return nullopt;
 
       // This is a single fastfile and there is no window to show for it.
-      // Whoever asked (a download, say) has their own way of showing that
-      // something is happening.
+      // Whoever asked (a download, say) shows that something is happening
+      // in some other way.
       //
       const step s {action::convert, f, *t};
       silent_progress pg;
 
-      if (!spawn ({&s}, pg, false).empty ())
-      {
-        e = format ("\"{}\" could not be converted (see \"{}\")",
-                    f.generic_string (), log_file);
-        return false;
-      }
+      if (!spawn ({&s}, pg, severity::recoverable).empty ())
+        return format ("\"{}\" could not be converted (see \"{}\")",
+                       f.generic_string (), log_file);
 
-      return true;
+      return nullopt;
     }
 
+    // See ZoneConvert::UserZoneSearchPath() for details.
+    //
     optional<string>
     user_search_path (const fs::path& f)
     {
-      optional<fs::path> t (user_copy (f));
+      const optional<fs::path> t (user_copy (f));
 
       // Note that stale() is also true if there is no copy.
       //
-      error_code ec;
-
-      if (!t || !fs::exists (f, ec) || stale (f, *t))
+      if (error_code ec; !t || !fs::exists (f, ec) || stale (f, *t))
         return nullopt;
 
       string r (t->parent_path ().generic_string () + '/');
@@ -1866,91 +1886,129 @@ namespace zone
       return r;
     }
 
-    // At startup we convert the user maps that are already installed, the
-    // same as our own fastfiles. We leave the mods until they are loaded,
-    // since there is usually only one in use.
+    // Return what the directory d has in it, if it exists. We stop at the
+    // first error, since what we do with these at startup is only tidying up
+    // and converting ahead of time. The user maps get converted on demand
+    // anyway (see update_user_zone()).
     //
-    // There is also some tidying up to do. A copy whose original is gone is
-    // never read again, so we drop it. And if the conversion's revision has
-    // changed, the copies of the user maps are made again below, while those
-    // of the mods are dropped, to be made again once their mod loads.
+    vector<fs::directory_entry>
+    entries (const fs::path& d)
+    {
+      vector<fs::directory_entry> r;
+
+      error_code ec;
+      for (fs::directory_iterator i (d, ec), e; !ec && i != e; i.increment (ec))
+        r.push_back (*i);
+
+      return r;
+    }
+
+    // As above but return the regular files under d, at any depth.
+    //
+    vector<fs::path>
+    files (const fs::path& d)
+    {
+      vector<fs::path> r;
+
+      error_code ec;
+      for (fs::recursive_directory_iterator i (d, ec), e;
+           !ec && i != e;
+           i.increment (ec))
+      {
+        if (i->is_regular_file (ec))
+          r.push_back (i->path ());
+      }
+
+      return r;
+    }
+
+    // At startup we drop the copies that are of no further use. A copy whose
+    // original is gone is never read again. And if the conversion's revision
+    // has changed, then we drop the mods' copies as well, which are made
+    // again as each mod loads. As for the user maps' copies, plan_user_maps()
+    // makes them again right away.
+    //
+    void
+    plan_user_drops (plan& p)
+    {
+      const bool redo (converted_revision () < conversion_revision);
+
+      for (const fs::path& r: {mods_root, usermaps_root})
+      {
+        for (fs::path& c: files (converted_root / r))
+        {
+          error_code ec;
+          const bool orphan (
+            !fs::exists (c.lexically_relative (converted_root), ec));
+
+          if (orphan || (redo && r == mods_root))
+            p.push_back ({action::remove, move (c), {}});
+        }
+      }
+    }
+
+    // We also convert the user maps that are already installed, the same as
+    // IW4x's fastfiles. A mod waits until it loads, since there is usually
+    // only one in use.
     //
     void
     plan_user_maps (plan& p)
     {
       const bool redo (converted_revision () < conversion_revision);
 
-      if (redo)
+      for (const fs::directory_entry& m: entries (usermaps_root))
       {
-        const fs::path d (converted_root / mods_root);
-
-        if (error_code ec; fs::is_directory (d, ec))
-        {
-          for (const fs::directory_entry& e: fs::recursive_directory_iterator (d, ec))
-          {
-            if (e.is_regular_file ())
-              p.push_back ({action::remove, e.path (), {}});
-          }
-        }
-      }
-
-      const fs::path d (converted_root / usermaps_root);
-
-      if (error_code ec; fs::is_directory (d, ec))
-      {
-        for (const fs::directory_entry& e: fs::recursive_directory_iterator (d, ec))
-        {
-          if (!e.is_regular_file ())
-            continue;
-
-          if (!fs::exists (e.path ().lexically_relative (converted_root), ec))
-            p.push_back ({action::remove, e.path (), {}});
-        }
-      }
-
-      if (error_code ec; !fs::is_directory (usermaps_root, ec))
-        return;
-
-      for (const fs::directory_entry& m: fs::directory_iterator (usermaps_root))
-      {
-        if (!m.is_directory ())
+        if (error_code ec; !m.is_directory (ec))
           continue;
 
-        for (const fs::directory_entry& e: fs::directory_iterator (m.path ()))
+        for (const fs::directory_entry& e: entries (m.path ()))
         {
-          if (!e.is_regular_file () || e.path ().extension () != ".ff")
+          const fs::path& f (e.path ());
+
+          if (error_code ec; f.extension () != ".ff" || !e.is_regular_file (ec))
             continue;
 
-          fs::path t (converted_root / e.path ());
-          error_code ec;
+          fs::path t (converted_root / f);
 
-          if (probe (e.path ()) != arch::x86)
+          // As in update_user_zone(), anything not in the x86 layout needs no
+          // copy.
+          //
+          if (probe (f) != arch::x86)
           {
-            if (fs::exists (t, ec))
+            if (error_code ec; fs::exists (t, ec))
               p.push_back ({action::remove, move (t), {}});
 
             continue;
           }
 
-          if (redo || stale (e.path (), t))
-            p.push_back ({action::convert, e.path (), move (t)});
+          if (redo || stale (f, t))
+            p.push_back ({action::convert, f, move (t)});
         }
       }
     }
 
-    // Unlike our own fastfiles, the game can start without these. So a user
-    // map that cannot be converted is only logged, and loading it fails
-    // later (see Maps).
+    // Unlike IW4x's fastfiles, IW4 starts fine without these, so here we
+    // only log what goes wrong. A user map that couldn't be converted is
+    // then converted again once it loads, and fails to load if that fails
+    // too (see Maps).
     //
     void
-    convert_user_maps ()
+    convert_user_zones ()
     {
+      lock_guard<mutex> l (user_mutex);
+
       plan p;
+      plan_user_drops (p);
       plan_user_maps (p);
 
       if (p.empty ())
         return;
 
+      // Remove what's to be removed, and keep the conversions aside for
+      // spawn() to run together, the same as execute() does. Note that we
+      // only log a copy that we cannot remove, since the next start plans to
+      // remove it again.
+      //
       vector<const step*> ss;
 
       for (const step& s: p)
@@ -1963,11 +2021,9 @@ namespace zone
 
         log ("{} \"{}\"", info (s.act).doing, s.from.generic_string ());
 
-        error_code ec;
-        fs::remove (s.from, ec);
-
-        if (ec)
-          log ("could not remove \"{}\": {}", s.from.generic_string (), ec.message ());
+        if (error_code ec; !fs::remove (s.from, ec) && ec)
+          log ("could not remove \"{}\": {}",
+               s.from.generic_string (), ec.message ());
       }
 
       log ("converting user maps: {} steps, {} of them conversions",
@@ -1976,14 +2032,10 @@ namespace zone
       if (ss.empty ())
         return;
 
-      vector<fs::path> f;
+      window_progress pg ("IW4x - Converting user maps", ss.size ());
 
-      {
-        window_progress pg ("IW4x - Converting user maps", ss.size ());
-        f = spawn (ss, pg, false);
-      }
-
-      if (!f.empty ())
+      if (const vector<fs::path> f (spawn (ss, pg, severity::recoverable));
+          !f.empty ())
         log ("{} of {} user map fastfiles could not be converted",
              f.size (), ss.size ());
     }
@@ -2086,7 +2138,7 @@ namespace zone
       }
     }
 
-    convert_user_maps ();
+    convert_user_zones ();
 
     record_revision ();
   }
@@ -2117,14 +2169,14 @@ namespace Components
     return zone::search_path (group);
   }
 
-  bool ZoneConvert::
-  EnsureUserZone (const std::string& file, std::string& error)
+  std::optional<std::string> ZoneConvert::
+  UpdateUserZone (const std::filesystem::path& file)
   {
-    return zone::ensure_user_zone (file, error);
+    return zone::update_user_zone (file);
   }
 
   std::optional<std::string> ZoneConvert::
-  UserZoneSearchPath (const std::string& file)
+  UserZoneSearchPath (const std::filesystem::path& file)
   {
     return zone::user_search_path (file);
   }

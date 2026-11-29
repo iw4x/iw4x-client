@@ -48,6 +48,14 @@ namespace Components
 
     static std::vector<std::string> ZonePaths;
     static std::optional<std::string> GetInstalledZoneLocation(const char* file);
+
+    // Return the user fastfile that IW4 reads for the zone, whose name may
+    // end in .ff (see ZoneConvert::UpdateUserZone()). Return nullopt
+    // if the zone has none, which is the case for an installed zone.
+    //
+    static std::optional<std::string>
+    GetUserZoneFile (std::string_view zone);
+
     static const char* GetZoneLocation(const char* file);
     static void LoadInitialZones(Game::XZoneInfo *zoneInfo, unsigned int zoneCount, int sync);
     static void LoadDLCUIZones(Game::XZoneInfo *zoneInfo, unsigned int zoneCount, int sync);
