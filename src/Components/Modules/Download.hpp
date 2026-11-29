@@ -117,7 +117,20 @@ namespace Components
     static void ModDownloader(ClientDownload* download);
     static void ModDownloaderInternal(ClientDownload* download);
     static bool ParseModList(ClientDownload* download, const std::string& list);
-    static std::string GetFilePath(const ClientDownload* download, const ClientDownload::File& file);
+
+    // Return the path that the download's file goes to, relative to the
+    // installation directory.
+    //
+    static std::string
+    GetFilePath (const ClientDownload*, const ClientDownload::File&);
+
+    // Abandon the download and leave the party, showing the reason in the
+    // party ended menu. Call this from the download thread, which this
+    // detaches.
+    //
+    static void
+    EndParty (ClientDownload*, std::string reason);
+
     static bool DownloadFile(ClientDownload* download, unsigned int index);
 
     static void LogFn(char c, void* param);

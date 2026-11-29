@@ -41,21 +41,19 @@ namespace Components
       data.push_back({ "iw4x_patch_mp", 1, 0 });
     }
 
-    // Mods are usually built for x86, so convert the mod's zone before the
-    // game reads it (see ZoneConvert). If that fails, then we leave the zone
-    // out, since x64 would crash on the original.
+    // Mods are usually built for x86, so convert the mod's zone before IW4
+    // reads it (see ZoneConvert). If that fails, then we leave the zone out,
+    // since x64 would crash on the original.
     //
-    if (const auto fsGame = Dvar::Var("fs_game").get<std::string>(); !fsGame.empty() && Utils::IO::FileExists(fsGame + "/mod.ff"))
+    if (const auto file = GetUserZoneFile("mod"))
     {
-      std::string error;
-
-      if (ZoneConvert::EnsureUserZone(fsGame + "/mod.ff", error))
+      if (const auto error = ZoneConvert::UpdateUserZone(*file))
       {
-        data.push_back({ "mod", 1, 0 });
+        Logger::PrintError(Game::CON_CHANNEL_ERROR, "Not loading the mod's fastfile: {}\n", *error);
       }
       else
       {
-        Logger::PrintError(Game::CON_CHANNEL_ERROR, "Not loading the mod's fastfile: {}\n", error);
+        data.push_back({ "mod", 1, 0 });
       }
     }
 
@@ -284,6 +282,51 @@ namespace Components
   bool FastFiles::IsInstalledZone(const std::string& zone)
   {
     return GetInstalledZoneLocation(zone.data()).has_value();
+  }
+
+  std::optional<std::string> FastFiles::
+  GetUserZoneFile (std::string_view zone)
+  {
+    if (zone.ends_with (".ff"))
+      zone.remove_suffix (3);
+
+    std::string r;
+
+    // The mod zone is the mod's fastfile (see LoadInitialZones()), so we
+    // never take it for a user map, not even if there is no mod.
+    //
+    if (zone == "mod")
+    {
+      const std::string d ((*Game::fs_gameDirVar)->current.string);
+
+      if (d.empty ())
+        return std::nullopt;
+
+      r = std::format ("{}/mod.ff", d);
+    }
+    else
+    {
+      // Note that an installed zone shadows a user map that has its name
+      // (see GetZoneLocation()).
+      //
+      if (IsInstalledZone (std::string (zone)))
+        return std::nullopt;
+
+      // A user map's loadscreen zone (<map>_load) is in the map's directory
+      // along with the map's zone.
+      //
+      std::string_view m (zone);
+
+      if (m.ends_with ("_load"))
+        m.remove_suffix (5);
+
+      r = std::format ("usermaps/{}/{}.ff", m, zone);
+    }
+
+    if (!Utils::IO::FileExists (r))
+      return std::nullopt;
+
+    return r;
   }
 
   const char* FastFiles::GetZoneLocation(const char* file)
@@ -726,42 +769,17 @@ namespace Components
         return;
       }
 
-      // Convert a mod's or user map's zone first, the same as when the game
-      // loads them (see LoadInitialZones() and Maps::PrepareUsermap()), since
-      // x64 would crash on the x86 original. Note that an installed zone
-      // shadows a user map of the same name (see GetZoneLocation()).
+      // Convert a user zone first (see GetUserZoneFile()), since x64 would
+      // crash on the x86 original. We do the same where IW4 loads one by
+      // itself (see LoadInitialZones() and Maps::PrepareUsermap()).
       //
-      std::string zone = zoneName;
-      if (Utils::String::EndsWith(zone, ".ff"))
+      if (const auto file = GetUserZoneFile(zoneName))
       {
-        Utils::String::Replace(zone, ".ff", "");
-      }
-
-      std::string file;
-      const std::string fsGame = (*Game::fs_gameDirVar)->current.string;
-
-      if (zone == "mod" && !fsGame.empty() && Utils::IO::FileExists(fsGame + "/mod.ff"))
-      {
-        file = fsGame + "/mod.ff";
-      }
-      else if (!FastFiles::IsInstalledZone(zone))
-      {
-        std::string map = zone;
-        if (Utils::String::EndsWith(map, "_load"))
+        if (const auto error = ZoneConvert::UpdateUserZone(*file))
         {
-          Utils::String::Replace(map, "_load", "");
+          Logger::PrintError(Game::CON_CHANNEL_ERROR, "Not loading zone '{}': {}\n", zoneName, *error);
+          return;
         }
-
-        if (const auto path = std::format("usermaps/{}/{}.ff", map, zone); Utils::IO::FileExists(path))
-        {
-          file = path;
-        }
-      }
-
-      if (std::string error; !file.empty() && !ZoneConvert::EnsureUserZone(file, error))
-      {
-        Logger::PrintError(Game::CON_CHANNEL_ERROR, "Not loading zone '{}': {}\n", zoneName, error);
-        return;
       }
 
       Game::XZoneInfo info;

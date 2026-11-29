@@ -500,19 +500,23 @@ namespace Components
     if (Maps::IsUserMap(mapname))
     {
       // User maps are usually built for x86, so convert their zones before
-      // the game reads them (see ZoneConvert). Installed ones are converted at
+      // IW4 reads them (see ZoneConvert). Installed ones are converted at
       // startup already, but a server may have sent us a new one since. If
-      // that fails, then we can't load the map, since x64 would crash on the
+      // that fails, then we can't load the map: x64 would crash on the
       // original.
       //
-      for (const auto* suffix : { ".ff", "_load.ff" })
+      for (const auto* suffix : { "", "_load" })
       {
-        const auto file = std::format("usermaps/{}/{}{}", mapname, mapname, suffix);
-        std::string error;
+        const auto file = std::format("usermaps/{}/{}{}.ff", mapname, mapname, suffix);
 
-        if (Utils::IO::FileExists(file) && !ZoneConvert::EnsureUserZone(file, error))
+        if (!Utils::IO::FileExists(file))
         {
-          Game::Com_Error(Game::ERR_DROP, "\x15" "Could not load user map %s: %s\n", mapname, error.data());
+          continue;
+        }
+
+        if (const auto error = ZoneConvert::UpdateUserZone(file))
+        {
+          Game::Com_Error(Game::ERR_DROP, "\x15" "Could not load user map %s: %s\n", mapname, error->data());
         }
       }
 

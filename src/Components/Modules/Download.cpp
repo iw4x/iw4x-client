@@ -186,15 +186,26 @@ namespace Components
     return true;
   }
 
-  std::string Download::GetFilePath(const ClientDownload* download, const ClientDownload::File& file)
+  std::string Download::
+  GetFilePath (const ClientDownload* d, const ClientDownload::File& f)
   {
-    auto path = download->mod_ + "/" + file.name;
-    if (download->isMap_)
-    {
-      path = "usermaps/" + path;
-    }
+    return std::format ("{}{}/{}", d->isMap_ ? "usermaps/" : "", d->mod_, f.name);
+  }
 
-    return path;
+  void Download::
+  EndParty (ClientDownload* d, std::string reason)
+  {
+    d->thread_.detach ();
+    d->clear ();
+
+    Scheduler::Once ([reason = std::move (reason)] ()
+    {
+      Dvar::Var ("partyend_reason").set (reason);
+
+      Command::Execute ("closemenu mod_download_popmenu");
+      Command::Execute ("openmenu menu_xboxlive_partyended");
+    },
+    Scheduler::Pipeline::CLIENT);
   }
 
   bool Download::DownloadFile(ClientDownload* download, unsigned int index)
@@ -412,27 +423,15 @@ namespace Components
       {
         if (download->terminateThread_) return;
 
-        mod = std::format("Failed to download file: {}!", download->files_[i].name);
-        download->thread_.detach();
-        download->clear();
-
-        Scheduler::Once([]
-        {
-          Dvar::Var("partyend_reason").set(mod);
-          mod.clear();
-
-          Command::Execute("closemenu mod_download_popmenu");
-          Command::Execute("openmenu menu_xboxlive_partyended");
-        }, Scheduler::Pipeline::CLIENT);
-
+        EndParty(download, std::format("Failed to download file: {}!", download->files_[i].name));
         return;
       }
     }
 
     // Mods and user maps are usually built for x86, so convert their zones
-    // now rather than when they load (see ZoneConvert). Note that this
-    // includes the ones we had already, since we may not have converted them
-    // yet.
+    // now, while the download menu is up, and not once they load (see
+    // ZoneConvert). Note that this includes the zones that were here before
+    // the download, since these may not be converted yet.
     //
     for (const auto& file : download->files_)
     {
@@ -445,27 +444,13 @@ namespace Components
         UIDlProgress.set(std::format("Converting {}", name));
       }, Scheduler::Pipeline::MAIN);
 
-      std::string error;
-
-      if (!ZoneConvert::EnsureUserZone(GetFilePath(download, file), error))
+      if (const auto error = ZoneConvert::UpdateUserZone(GetFilePath(download, file)))
       {
         if (download->terminateThread_) return;
 
-        Logger::PrintError(Game::CON_CHANNEL_ERROR, "{}\n", error);
+        Logger::PrintError(Game::CON_CHANNEL_ERROR, "{}\n", *error);
 
-        mod = std::format("Failed to convert file: {}!", file.name);
-        download->thread_.detach();
-        download->clear();
-
-        Scheduler::Once([]
-        {
-          Dvar::Var("partyend_reason").set(mod);
-          mod.clear();
-
-          Command::Execute("closemenu mod_download_popmenu");
-          Command::Execute("openmenu menu_xboxlive_partyended");
-        }, Scheduler::Pipeline::CLIENT);
-
+        EndParty(download, std::format("Failed to convert file: {}!", file.name));
         return;
       }
     }
