@@ -10,19 +10,22 @@ WS_MINIMIZEBOX equ 20000h
 
 .code
 
-Window_StyleHookStub PROC
-  sub     rsp, 28h
-  call    Window_IsNoBorder
-  add     rsp, 28h
+Window_StyleHookStub PROC FRAME
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  test    al, al
-  jz      setBorder
+  call        Window_IsNoBorder
+  add         rsp, 28h
 
-  mov     edi, WS_VISIBLE OR WS_POPUP
+  test        al, al
+  jz          setBorder
+
+  mov         edi, WS_VISIBLE OR WS_POPUP
   ret
 
 setBorder:
-  mov     edi, WS_VISIBLE OR WS_SYSMENU OR WS_CAPTION OR WS_MINIMIZEBOX
+  mov         edi, WS_VISIBLE OR WS_SYSMENU OR WS_CAPTION OR WS_MINIMIZEBOX
   ret
 Window_StyleHookStub ENDP
 

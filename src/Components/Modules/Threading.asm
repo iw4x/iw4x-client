@@ -1,30 +1,43 @@
 EXTERN Threading_SVFrameWaitFunc:PROC
 EXTERN Threading_ComFrameWait:PROC
 
+.data
+
+Threading_SVFrameWaitReturn DQ 14023AA9Bh
+Threading_ComFrameWaitReturn DQ 1401F4082h
+
 .code
 
-Threading_SVFrameWaitStub PROC
-  sub     rsp, 20h
-  call    Threading_SVFrameWaitFunc
-  add     rsp, 20h
+Threading_SVFrameWaitStub PROC FRAME
+  push        qword ptr [Threading_SVFrameWaitReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     rax, 141BD7948h
-  mov     rax, [rax]
+  call        Threading_SVFrameWaitFunc
+  add         rsp, 30h
 
-  mov     rcx, 14023AA9Bh
-  jmp     rcx
+  mov         rax, 141BD7948h
+  mov         rax, [rax]
+
+  mov         rcx, 14023AA9Bh
+  jmp         rcx
 Threading_SVFrameWaitStub ENDP
 
-Threading_ComFrameWaitStub PROC
-  sub     rsp, 20h
-  mov     ecx, ebx
-  call    Threading_ComFrameWait
-  add     rsp, 20h
+Threading_ComFrameWaitStub PROC FRAME
+  push        qword ptr [Threading_ComFrameWaitReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     ecx, eax
+  mov         ecx, ebx
+  call        Threading_ComFrameWait
+  add         rsp, 30h
 
-  mov     rax, 1401F4082h
-  jmp     rax
+  mov         ecx, eax
+
+  mov         rax, 1401F4082h
+  jmp         rax
 Threading_ComFrameWaitStub ENDP
 
 END

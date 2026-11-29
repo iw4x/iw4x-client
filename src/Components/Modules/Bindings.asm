@@ -2,28 +2,36 @@ option casemap:none
 
 EXTERN Bindings_KeyUp:PROC
 
+.data
+
+Bindings_KeyUpReturn DQ 1400EEA32h
+
 .code
 
-Bindings_KeyUpStub PROC
-  cmp     eax, 41h
-  jge     ours
+Bindings_KeyUpStub PROC FRAME
+  cmp         eax, 41h
+  jge         ours
 
-  mov     r11, 1400EEA1Ah
-  jmp     r11
+  mov         r11, 1400EEA1Ah
+  jmp         r11
 
 ours:
-  sub     rsp, 20h
-  mov     r8d, ebx
-  mov     edx, eax
-  mov     ecx, edi
-  call    Bindings_KeyUp
-  add     rsp, 20h
+  push        qword ptr [Bindings_KeyUpReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     rax, 1406CCB70h
-  mov     rdx, qword ptr [rax]
+  mov         r8d, ebx
+  mov         edx, eax
+  mov         ecx, edi
+  call        Bindings_KeyUp
+  add         rsp, 30h
 
-  mov     r11, 1400EEA32h
-  jmp     r11
+  mov         rax, 1406CCB70h
+  mov         rdx, qword ptr [rax]
+
+  mov         r11, 1400EEA32h
+  jmp         r11
 Bindings_KeyUpStub ENDP
 
 END

@@ -3,52 +3,67 @@ option casemap:none
 EXTERN ClanTags_ClientUserinfoChanged:PROC
 EXTERN ClanTags_GetClanTagWithName:PROC
 
+.data
+
+ClanTags_DrawPlayerNameOnScoreboardReturn DQ 1400E3DC1h
+
 .code
 
-ClanTags_ClientUserinfoChanged_Stub PROC
-  push    rcx
-  push    rdx
-  sub     rsp, 28h
+ClanTags_ClientUserinfoChanged_Stub PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  push        rdx
+ .pushreg     rdx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     edx, ebx
-  call    ClanTags_ClientUserinfoChanged
+  mov         edx, ebx
+  call        ClanTags_ClientUserinfoChanged
 
-  add     rsp, 28h
-  pop     rdx
-  pop     rcx
+  add         rsp, 28h
+  pop         rdx
+  pop         rcx
 
-  mov     rax, 14028AF50h
-  jmp     rax
+  mov         rax, 14028AF50h
+  jmp         rax
 ClanTags_ClientUserinfoChanged_Stub ENDP
 
-ClanTags_ClientConnectUserinfo_Stub PROC
-  push    rcx
-  push    rdx
-  sub     rsp, 28h
+ClanTags_ClientConnectUserinfo_Stub PROC FRAME
+  push        rcx
+ .pushreg     rcx
+  push        rdx
+ .pushreg     rdx
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     edx, r12d
-  call    ClanTags_ClientUserinfoChanged
+  mov         edx, r12d
+  call        ClanTags_ClientUserinfoChanged
 
-  add     rsp, 28h
-  pop     rdx
-  pop     rcx
+  add         rsp, 28h
+  pop         rdx
+  pop         rcx
 
-  mov     rax, 14028AF50h
-  jmp     rax
+  mov         rax, 14028AF50h
+  jmp         rax
 ClanTags_ClientConnectUserinfo_Stub ENDP
 
-ClanTags_DrawPlayerNameOnScoreboard PROC
-  sub     rsp, 20h
+ClanTags_DrawPlayerNameOnScoreboard PROC FRAME
+  push        qword ptr [ClanTags_DrawPlayerNameOnScoreboardReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
 
-  mov     ecx, [r15]
-  lea     rdx, [rbx+0Ch]
-  call    ClanTags_GetClanTagWithName
+  mov         ecx, [r15]
+  lea         rdx, [rbx+0Ch]
+  call        ClanTags_GetClanTagWithName
 
-  add     rsp, 20h
+  add         rsp, 30h
 
-  mov     rdx, rax
-  mov     rax, 1400E3DC1h
-  jmp     rax
+  mov         rdx, rax
+  mov         rax, 1400E3DC1h
+  jmp         rax
 ClanTags_DrawPlayerNameOnScoreboard ENDP
 
 END
