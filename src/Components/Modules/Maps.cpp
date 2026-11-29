@@ -579,6 +579,19 @@ namespace Components
     char hashBuf[100] = { 0 };
     unsigned int hash = atoi(Game::MSG_ReadStringLine(msg, hashBuf, sizeof(hashBuf)));
 
+    // If we are the server, then it has already loaded the map and the game
+    // doesn't load it again for us (that's its sv_running check right after
+    // this hook). Reconnecting would instead disconnect us, which shuts down
+    // the server we host, and we would then time out reconnecting to it.
+    //
+    // Note that x86 only reconnects when CheckMapInstalled() fails, which it
+    // never does for the map our server just loaded. Here it's probably the
+    // connecting check below that catches us, since the spawn drops our
+    // client back first.
+    //
+    if ((*Game::com_sv_running)->current.enabled)
+      return false;
+
     // If the server rotated to a DLC map we don't have, then loading it
     // fails with a fatal error. So skip the map change, disconnect, and show
     // the missing DLC error instead, the same as when joining such a server.
