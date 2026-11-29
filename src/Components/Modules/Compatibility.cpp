@@ -1,4 +1,5 @@
 #include "Compatibility.hpp"
+#include "HudElemStrings.hpp"
 #include "ServerCommands.hpp"
 
 namespace Components
@@ -287,15 +288,17 @@ namespace Components
 
     // The player state carries the hud elements that the scripts create, each
     // with a type that says how to draw it. x86 has two types that x64
-    // doesn't, one that shows the map name and one the game type name, and
-    // since they sit in the middle of the list, every type past them is two
-    // higher on x86 than on x64.
+    // doesn't, one that shows the map name and one the gametype, and since
+    // they sit in the middle of the list, every type past them is two higher
+    // on x86 than on x64.
     //
-    // We don't know of a script that actually uses either of the two. But
-    // what if one does? Plain text is about the closest x64 can draw, so
-    // that's what we turn them into. This makes the translation lossy towards
-    // x64, which is fine since it never has to go back: an x64 server has no
-    // such types to send in the first place.
+    // We keep such elements in a form that x64 can draw and translate them to
+    // and from x86's ourselves (see hud_elem_strings). What
+    // if one of them comes in some other way, which we wouldn't be able to
+    // send back as is? Plain text is about the closest x64 can draw, so that's
+    // what we turn it into. This makes the translation lossy towards x64,
+    // which the deltas don't mind: the element stays plain text until the
+    // server changes its type.
     //
     constexpr int WIRE_HE_TYPE_MAPNAME = 4;
     constexpr int WIRE_HE_TYPE_GAMETYPE = 5;
@@ -318,6 +321,22 @@ namespace Components
       return static_cast<Game::he_type_t>(type >= WIRE_HE_TYPE_MAPNAME ? type + WIRE_HE_TYPES : type);
     }
 
+    void GameHudElem(Game::hudelem_s& elem)
+    {
+      if (!hud_elem_strings::from_wire(elem))
+      {
+        elem.type = GameHudElemType(elem.type);
+      }
+    }
+
+    void WireHudElem(Game::hudelem_s& elem)
+    {
+      if (!hud_elem_strings::to_wire(elem))
+      {
+        elem.type = WireHudElemType(elem.type);
+      }
+    }
+
     void WireHudElems(std::array<Game::hudelem_s, MAX_HUDELEMS>& r, const Game::hudelem_s* elems, const int count)
     {
       assert(count >= 0 && static_cast<std::size_t>(count) <= r.size());
@@ -326,7 +345,7 @@ namespace Components
 
       for (auto i(0); i < count; ++i)
       {
-        r[i].type = WireHudElemType(r[i].type);
+        WireHudElem(r[i]);
       }
     }
   }
@@ -566,16 +585,16 @@ namespace Components
     WireHudElems(wire, from, count);
 
     // The message is a delta from the elements as they went over the wire, so
-    // the game has to see the x86 types of the old elements to read it right.
+    // the game has to see the old elements in their x86 form to read it right.
     // Note also that it copies whatever the delta leaves alone from the old
-    // elements, wire types included, which is why afterwards we translate the
-    // types of all of them back, whether they changed or not.
+    // elements, wire types included, which is why afterwards we translate all
+    // of them back, changed and unchanged alike.
     //
     MSG_ReadDeltaHudElems_Original(msg, time, wire.data(), to, count);
 
     for (auto i(0); i < count; ++i)
     {
-      to[i].type = GameHudElemType(to[i].type);
+      GameHudElem(to[i]);
     }
   }
 
