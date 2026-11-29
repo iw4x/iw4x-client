@@ -1236,12 +1236,41 @@ namespace zone
     // Unlinker sits next to the game, which makes starting it fairly
     // simple. The command line looks slightly odd with the executable
     // in it as {0} despite passing c separately to CreateProcessA().
-    // That is argv[0] for the child. {1} is the output directory and
-    // {2} is the fastfile.
+    // That is argv[0] for the child. {1} is the output directory, {2}
+    // is the fastfile, and {3} the search path options (see below).
     //
     const char* const converter_name ("Unlinker.exe");
     const char* const converter_args (
-      R"("{0}" --game IW4 --convert-to IW4MS -o "{1}" "{2}")");
+      R"("{0}" --game IW4 --convert-to IW4MS{3} -o "{1}" "{2}")");
+
+    // The models of IW4x's map packs keep their surfaces outside the
+    // fastfile, in models/<name> files inside the iwds. On x86 the
+    // ModelSurfs component loads them at runtime, while on x64 Unlinker
+    // embeds them into the converted fastfile, provided it can find the
+    // iwds. So point it at the directories the launcher installs them
+    // into. Note that Unlinker fails on a search path that does not
+    // exist, so we only pass the ones that do.
+    //
+    string
+    converter_search_paths ()
+    {
+      string r;
+
+      for (const fs::path& d: {source_basegame_root, legacy_basegame_root})
+      {
+        error_code ec;
+        if (!fs::is_directory (d, ec))
+          continue;
+
+        r += r.empty () ? " --search-path \"" : ";";
+        r += d.generic_string ();
+      }
+
+      if (!r.empty ())
+        r += '"';
+
+      return r;
+    }
 
     // The converters take much longer than this, of course. This is
     // just how long we let WaitForMultipleObjects() keep us before
@@ -1295,7 +1324,8 @@ namespace zone
         si.hStdError = l;
       }
 
-      string cl (vformat (converter_args, make_format_args (c, o, f)));
+      const string p (converter_search_paths ());
+      string cl (vformat (converter_args, make_format_args (c, o, f, p)));
 
       PROCESS_INFORMATION pi {};
 
