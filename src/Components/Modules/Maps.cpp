@@ -529,6 +529,15 @@ namespace Components
     Utils::Hook::Call<void()>(0x1401AA2D0)();
   }
 
+  int Maps::
+  SV_MapExists_Hk (const char* map)
+  {
+    // Note that x64's SV_MapExists() returns an int, all of which
+    // mapexists() tests, while a bool only sets the low byte.
+    //
+    return Game::SV_MapExists (map) ? 1 : 0;
+  }
+
   // Note that the zone here is the loadscreen zone of the map (<map>_load).
   //
   void Maps::LoadMapLoadscreenStub(Game::XZoneInfo* zoneInfo, unsigned int zoneCount, int sync)
@@ -1098,6 +1107,12 @@ namespace Components
     });
 
     Utils::Hook(0x140239ABC, Maps::SV_SpawnServer_SetCheats, HOOK_CALL).install()->quick();
+
+    // Since x64's SV_MapExists() doesn't know about the user maps (which
+    // x86's does), we replace it with ours. This way mapexists(), which x64
+    // keeps, also finds them the same as on x86.
+    //
+    Utils::Hook (0x1402347D0, SV_MapExists_Hk, HOOK_JUMP).install ()->quick ();
 
     Command::Add("delayReconnect", []()
       {

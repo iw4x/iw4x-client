@@ -223,6 +223,44 @@ namespace Game
         : "";
     }
 
+    // Copy the map's zone name into name. The map can also be given as its
+    // BSP path (maps/mp/<map>.d3dbsp), in which case we strip it down to the
+    // map name, since that's what the map's zone is called. We also lower-case
+    // the name and replace '%' with '_', the same as the game does.
+    //
+    // Note that x86 strips the extension without checking that the name is
+    // long enough to have one, which we would rather not copy.
+    //
+    void SV_MapZoneName(const char* map, char (&name)[64])
+    {
+      if (I_strnicmp(map, "maps/mp/", 8) == 0)
+      {
+        map += 8;
+      }
+
+      std::size_t n (std::strlen(map));
+      if (n >= 7 && I_stricmp(map + n - 3, "bsp") == 0)
+      {
+        n -= 7; // .d3dbsp
+      }
+
+      n = std::min(n, sizeof(name) - 1);
+      std::memcpy(name, map, n);
+      name[n] = '\0';
+
+      std::ranges::replace(std::span(name, n), '%', '_');
+      I_strlwr(name);
+    }
+
+    // Return true if the zone exists. With a mod loaded, it can also be a user
+    // map's.
+    //
+    bool SV_MapZoneExists(const char* name)
+    {
+      return DB_FileExists(name, FFD_DEFAULT) ||
+             ((*fs_gameDirVar)->current.string[0] != '\0' && DB_FileExists(name, FFD_USER_MAP));
+    }
+
     // Load the map and spawn the server on it. The command we are executing
     // decides whether the new server has cheats enabled, which devmap does
     // and map doesn't.
@@ -231,34 +269,8 @@ namespace Game
     {
       com_errorPrintsCount = 0;
 
-      // The map can also be given as its BSP path (maps/mp/<map>.d3dbsp), in
-      // which case we strip it down to the map name, since that's what the
-      // map's zone is called. We also lower-case the name and replace '%' with
-      // '_', the same as the game does.
-      //
-      // Note that x86 strips the extension without checking that the name is
-      // long enough to have one, which we would rather not copy.
-      //
       char name[64];
-      {
-        if (I_strnicmp(map, "maps/mp/", 8) == 0)
-        {
-          map += 8;
-        }
-
-        std::size_t n (std::strlen(map));
-        if (n >= 7 && I_stricmp(map + n - 3, "bsp") == 0)
-        {
-          n -= 7; // .d3dbsp
-        }
-
-        n = std::min(n, sizeof(name) - 1);
-        std::memcpy(name, map, n);
-        name[n] = '\0';
-
-        std::ranges::replace(std::span(name, n), '%', '_');
-        I_strlwr(name);
-      }
+      SV_MapZoneName(map, name);
 
       // @@ On x86 the map can also be a savegame (<name>.svg), whose header
       //    says which map to load. x64 compiles out reading the header, so for
@@ -267,11 +279,7 @@ namespace Game
       //
       const int savegame (*sv_migrate != 0 ? 1 : 0);
 
-      // Make sure we have the map. With a mod loaded, it can also be one of
-      // the user maps.
-      //
-      if (!DB_FileExists(name, FFD_DEFAULT) &&
-          ((*fs_gameDirVar)->current.string[0] == '\0' || !DB_FileExists(name, FFD_USER_MAP)))
+      if (!SV_MapZoneExists(name))
       {
         Com_PrintError(CON_CHANNEL_ERROR, "Can't find map \"%s\".\nA mod is required for custom maps\n", name);
         return;
@@ -285,6 +293,14 @@ namespace Game
       SV_SpawnServer(name, mapIsPreloaded, savegame, devmap, *sv_migrate);
       sv_spawnCheats.reset();
     }
+  }
+
+  bool SV_MapExists(const char* map)
+  {
+    char name[64];
+    SV_MapZoneName(map, name);
+
+    return SV_MapZoneExists(name);
   }
 
   void SV_Map_f()

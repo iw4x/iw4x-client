@@ -108,6 +108,15 @@ namespace Game
   extern int SV_GetClientStat(int clientNum, int index);
   extern void SV_SetClientStat(int clientNum, int index, int value);
 
+  // Return true if the map's zone exists. The map can also be given as its
+  // BSP path (maps/mp/<map>.d3dbsp), and with a mod loaded, the zone can also
+  // be a user map's.
+  //
+  // Note that x64 has this function without the user maps, and we replace it
+  // with this one (see Maps).
+  //
+  extern bool SV_MapExists(const char* map);
+
   // Load the map that is the first argument of the current server command
   // and spawn the server on it, the way the map command does. The second
   // argument says whether the map is already loaded, and the third whether

@@ -145,6 +145,13 @@ namespace Components
     static void LoadMapLoadscreenStub(Game::XZoneInfo* zoneInfo, unsigned int zoneCount, int sync);
     static void SV_SpawnServer_SetCheats();
 
+    // Return Game::SV_MapExists() as an int. This replaces x64's
+    // SV_MapExists(), which doesn't know about the user maps (see
+    // Game::SV_MapExists()).
+    //
+    static int
+    SV_MapExists_Hk (const char* map);
+
     static int TriggerReconnectForMap(Game::msg_t* msg, const char* mapname);
     static void DownloadsComplete(int localClientNum);
     static void StartMatch(void* party, int localControllerIndex);
