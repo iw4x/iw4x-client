@@ -579,6 +579,15 @@ namespace Components
     //
     Utils::Hook(0x1400E6EDC, DvarSetFromStringByName_Stub, HOOK_CALL).install()->quick();
 
+    // x64 only lets the server set the 163 stock dvars on a list (it compares
+    // a hash of the lowercased name with each entry) and drops any other name
+    // without a word, before the call above. x86 has no such list, and IW4x
+    // servers set dvars that aren't on it. So we make the name that isn't
+    // listed fall through to the call, the same as a listed one, and leave
+    // the checks to DvarSetFromStringByName_Stub(), as on x86.
+    //
+    Utils::Hook::Nop(0x1400E6ED2, 2); // CG_DeployServerCommand
+
     // Fix crash
     Utils::Hook(0x1402834B0, Dvar_EnumToString_Stub, HOOK_JUMP).install()->quick();
 
