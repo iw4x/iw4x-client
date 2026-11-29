@@ -145,6 +145,15 @@ namespace Components
     static void LoadMapLoadscreenStub(Game::XZoneInfo* zoneInfo, unsigned int zoneCount, int sync);
     static void SV_SpawnServer_SetCheats();
 
+    // gsc: map (<map>[, <savepersist>])
+    //
+    // Queue the map command for the map, the same as x86. This is x86's
+    // builtin, which x64 compiles out along with the command (see the
+    // constructor).
+    //
+    static void
+    GScr_Map ();
+
     // Return Game::SV_MapExists() as an int. This replaces x64's
     // SV_MapExists(), which doesn't know about the user maps (see
     // Game::SV_MapExists()).

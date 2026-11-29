@@ -529,6 +529,40 @@ namespace Components
     Utils::Hook::Call<void()>(0x1401AA2D0)();
   }
 
+  void Maps::
+  GScr_Map ()
+  {
+    if (Game::Scr_GetNumParam () == 0)
+      return;
+
+    const char* map (Game::Scr_GetString (0));
+
+    // Note that x86 returns without a message when SV_MapExists() fails.
+    //
+    if (!Game::SV_MapExists (map))
+      return;
+
+    // Note that x86 complains about exitlevel() also after map_restart().
+    // And since Scr_Error() can return (it does with developer off, for
+    // one), x86 then carries on and queues the map again. We do the same.
+    //
+    if (Game::level->finished != 0)
+      Game::Scr_Error (Game::level->finished == 2
+                       ? "map already called"
+                       : "exitlevel already called");
+
+    // Note that x64 keeps both fields for exitlevel() and map_restart(),
+    // which set them the same way (with exit kinds 3 and 1).
+    //
+    Game::level->finished = 2;
+    Game::level->savepersist = 0;
+
+    if (Game::Scr_GetNumParam () > 1)
+      Game::level->savepersist = Game::Scr_GetInt (1);
+
+    Game::Cbuf_AddText (0, std::format ("map {}\n", map).c_str ());
+  }
+
   int Maps::
   SV_MapExists_Hk (const char* map)
   {
@@ -1108,10 +1142,11 @@ namespace Components
 
     Utils::Hook(0x140239ABC, Maps::SV_SpawnServer_SetCheats, HOOK_CALL).install()->quick();
 
-    // Since x64's SV_MapExists() doesn't know about the user maps (which
-    // x86's does), we replace it with ours. This way mapexists(), which x64
-    // keeps, also finds them the same as on x86.
+    // Restore the map() builtin. And since x64's SV_MapExists() doesn't know
+    // about the user maps (which x86's does), we replace it with ours. This
+    // way mapexists(), which x64 keeps, also finds them the same as on x86.
     //
+    GSC::Script::AddFunction ("map", GScr_Map);
     Utils::Hook (0x1402347D0, SV_MapExists_Hk, HOOK_JUMP).install ()->quick ();
 
     Command::Add("delayReconnect", []()
