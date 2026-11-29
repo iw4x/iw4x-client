@@ -18,6 +18,8 @@ extern "C"
   extern const Game::dvar_t* PlayerMovement_BGOmnimovementDive;
 
   void PlayerMovement_PM_StepSlideMoveStub();
+  void PlayerMovement_FireWeapon_RocketJumpStub();
+  void PlayerMovement_RocketJump(Game::gentity_s* ent, const Game::weaponParms* wp);
   void PlayerMovement_PM_ProjectVelocityStub();
   void PlayerMovement_PM_CrashLand_Stub();
   void PlayerMovement_PM_LadderMove_PitchStub();
@@ -56,7 +58,9 @@ namespace Components
     // Bounce logic
     static void Jump_ClearState_Hk(Game::playerState_s* ps);
 
-    static Game::gentity_s* Weapon_RocketLauncher_Fire_Hk(Game::gentity_s* ent, unsigned int weaponIndex, float spread, Game::weaponParms* wp, const float* gunVel, Game::lockonFireParms* lockParms, bool a7);
+    // Rocket jump
+    friend void (::PlayerMovement_RocketJump)(Game::gentity_s* ent, const Game::weaponParms* wp);
+    static void RocketJump(Game::gentity_s* ent, const Game::weaponParms* wp);
 
     // Player collison
     static int StuckInClient_Hk(Game::gentity_s* self);

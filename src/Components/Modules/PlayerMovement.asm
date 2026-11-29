@@ -7,6 +7,8 @@ EXTERN PlayerMovement_BGLadderFixedInput:QWORD
 EXTERN PlayerMovement_BGSprintIgnoreRepress:QWORD
 EXTERN PlayerMovement_BGOmnimovement:QWORD
 
+EXTERN PlayerMovement_RocketJump:PROC
+
 .code
 
 PlayerMovement_PM_StepSlideMoveStub PROC
@@ -62,6 +64,19 @@ noBounce:
   mov     rax, 140091C44h
   jmp     rax
 PlayerMovement_PM_ProjectVelocityStub ENDP
+
+PlayerMovement_FireWeapon_RocketJumpStub PROC
+  sub     rsp, 20h
+  mov     rcx, rbx
+  lea     rdx, [rbp-80h]
+  call    PlayerMovement_RocketJump
+  add     rsp, 20h
+
+  mov     rax, 1417AC080h
+  mov     rax, [rax]
+  mov     rcx, 140187CB5h
+  jmp     rcx
+PlayerMovement_FireWeapon_RocketJumpStub ENDP
 
 PlayerMovement_PM_CrashLand_Stub PROC
   mov     rax, PlayerMovement_BGDisableLandingSlowdown

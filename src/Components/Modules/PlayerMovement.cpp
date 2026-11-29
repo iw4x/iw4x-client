@@ -53,11 +53,8 @@ namespace Components
     Game::Jump_ClearState(ps);
   }
 
-  Game::gentity_s* PlayerMovement::Weapon_RocketLauncher_Fire_Hk(Game::gentity_s* ent, unsigned int weaponIndex,
-    float spread, Game::weaponParms* wp, const float* gunVel, Game::lockonFireParms* lockParms, bool magicBullet)
+  void PlayerMovement::RocketJump(Game::gentity_s* ent, const Game::weaponParms* wp)
   {
-    auto* result = Game::Weapon_RocketLauncher_Fire(ent, weaponIndex, spread, wp, gunVel, lockParms, magicBullet);
-
     if (ent->client && BGRocketJump->current.enabled && wp->weapDef->inventoryType != Game::WEAPINVENTORY_EXCLUSIVE)
     {
       const auto scale = BGRocketJumpScale->current.value;
@@ -65,8 +62,6 @@ namespace Components
       ent->client->ps.velocity[1] += (0.0f - wp->forward[1]) * scale;
       ent->client->ps.velocity[2] += (0.0f - wp->forward[2]) * scale;
     }
-
-    return result;
   }
 
   int PlayerMovement::StuckInClient_Hk(Game::gentity_s* self)
@@ -318,7 +313,13 @@ namespace Components
     Utils::Hook(0x140091C23, PlayerMovement_PM_ProjectVelocityStub, HOOK_JUMP).install()->quick();
 
     // Rocket jump
-    Utils::Hook(0x140190DFA, Weapon_RocketLauncher_Fire_Hk, HOOK_CALL).install()->quick(); //  FireWeapon
+    //
+    // On x86 we hook FireWeapon()'s call of Weapon_RocketLauncher_Fire(). x64
+    // inlines that function into FireWeapon(), so we take the place of the
+    // instruction that follows its G_FireRocket() call, with the entity in
+    // rbx and the weapon parameters at rbp-80h (see the stub).
+    //
+    Utils::Hook(0x140187CAE, PlayerMovement_FireWeapon_RocketJumpStub, HOOK_JUMP).install()->quick();
 
     // Hook StuckInClient & CM_TransformedCapsuleTrace
     // so we can prevent intersecting players from being pushed away from each other
@@ -431,4 +432,9 @@ namespace Components
 
     GSC::Script::AddMethod("IsSprinting", GScr_IsSprinting);
   }
+}
+
+void PlayerMovement_RocketJump(Game::gentity_s* ent, const Game::weaponParms* wp)
+{
+  Components::PlayerMovement::RocketJump(ent, wp);
 }
