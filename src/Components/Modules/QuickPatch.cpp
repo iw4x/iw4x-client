@@ -393,6 +393,24 @@ namespace Components
       Utils::Hook::Displace(place, 7, 0x140152570, reinterpret_cast<uintptr_t>(Utils::Hook::Relay(place + 7, reinterpret_cast<void*>(QuickPatch::FX_ImpactMarkCallback_Hk))));
     }
 
+    // Fix out-of-bounds write when compass reuses a missile.
+    //
+    // IW4 keeps 8 compass missiles, 0x1C bytes each. When it reuses one,
+    // however, it writes 0x34 bytes, which happens to be CompassVehicle's
+    // size, so this is probably a copy and paste mistake.
+    //
+    // For the last missile this clears hidehud's cmd_function_s, which
+    // directly follows the array. We then have a command with NULL name,
+    // which console autocomplete dereferences. Its next pointer is NULL as
+    // well, so we also lose every command that comes after it. This is why we
+    // fix the write and don't just skip such commands.
+    //
+    // Note that the first three stores already clear the whole missile, so we
+    // only remove the other three. Each comes with a lea that nothing else
+    // uses.
+    //
+    Utils::Hook::Nop(0x1400CEF4B, 27);
+
     // Add ultrawide support
     Utils::Hook(0x14002FF75, QuickPatch::Dvar_RegisterAspectRatioDvar, HOOK_CALL).install()->quick();
     Utils::Hook(0x140031E8D, QuickPatch_SetAspectRatio_Stub, HOOK_JUMP).install()->quick();
