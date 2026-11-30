@@ -3,6 +3,7 @@
 #include "AssetHandler.hpp"
 #include "Events.hpp"
 #include "FastFiles.hpp"
+#include "Party.hpp"
 #include "RawFiles.hpp"
 #include "StartupMessages.hpp"
 #include "Theatre.hpp"
@@ -1157,7 +1158,25 @@ namespace Components
     //
     Events::OnSVInit([]
     {
-      Command::AddSV("map", []([[maybe_unused]] const Command::Params* params) {Game::SV_Map_f();});
+      // A dedicated server runs xstartprivatematch when it starts, which makes
+      // it host a lobby and sets party_host. SV_SpawnServer() doesn't stop the
+      // lobby if we are its host, so without the party system clients would
+      // still be told to join a private party. So in this case we stop it
+      // before we load the map.
+      //
+      // Note that x86 only stops it for devmap. We leave the lobby alone in all
+      // other cases since the players in it have to follow us to the map.
+      //
+      Command::AddSV("map", [](const Command::Params* params)
+      {
+        if (Dedicated::IsEnabled() && !Party::IsEnabled() && *params->get(1) != '\0')
+        {
+          Game::SV_StopParties();
+        }
+
+        Game::SV_Map_f();
+      });
+
       Command::AddSV("devmap", []([[maybe_unused]] const Command::Params* params) {Game::SV_DevMap_f();});
     });
 
