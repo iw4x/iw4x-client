@@ -33,6 +33,9 @@ namespace Components
     static void OnDeviceChange(Utils::Slot<DeviceChangeCallback> callback);
 
     static void OnCreate(Utils::Slot<CreateCallback> callback);
+
+    static void ApplyDisplayMode();
+    static void SyncDisplayMode();
   private:
     friend int (::Window_IsNoBorder)();
 

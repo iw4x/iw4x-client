@@ -85,6 +85,80 @@ namespace Components
     CreateSignals.connect(callback);
   }
 
+  // Translate what the menus have changed to r_displayMode. This is called
+  // right before R_RegisterDvars(), which makes the latched values current.
+  //
+  // On x86 the display mode is r_fullscreen plus our r_noborder, and that is
+  // what our video menu still sets. x64 has the r_displayMode enum instead,
+  // where 0 is fullscreen, 1 is windowed without border, and 2 is windowed.
+  // The stock menu sets this one, so we have to support both.
+  //
+  void Window::ApplyDisplayMode()
+  {
+    const auto* mode = Game::Dvar_FindVar("r_displayMode");
+    const auto* fullscreen = Game::Dvar_FindVar("r_fullscreen");
+
+    // Before the first registration these are at most external dvars that
+    // the config created. In this case there is nothing to translate and
+    // SyncDisplayMode() will make r_fullscreen match r_displayMode.
+    //
+    if (!mode || mode->type != Game::DVAR_TYPE_ENUM || !fullscreen || fullscreen->type != Game::DVAR_TYPE_BOOL)
+    {
+      return;
+    }
+
+    const auto current = mode->current.integer;
+    const auto latched = mode->latched.integer;
+
+    // Note that our menu also sets r_displayMode, but to its current value
+    // (see options_graphics_set.cfg). So if the latched value is different,
+    // then r_displayMode is what has been changed.
+    //
+    if (latched != current)
+    {
+      if (latched != 0)
+      {
+        Window::NoBorder.set(latched == 1);
+      }
+    }
+    else if (fullscreen->latched.enabled != (current == 0))
+    {
+      Game::Dvar_SetInt(mode, fullscreen->latched.enabled ? 0 : 2);
+    }
+    else if (current == 1 && !Window::NoBorder.get<bool>())
+    {
+      Game::Dvar_SetInt(mode, 2);
+    }
+  }
+
+  // Make r_fullscreen and r_noborder match r_displayMode. This is called
+  // right after R_RegisterDvars(), and so before the window is created.
+  //
+  void Window::SyncDisplayMode()
+  {
+    const auto* mode = Game::Dvar_FindVar("r_displayMode");
+
+    if (!mode || mode->type != Game::DVAR_TYPE_ENUM)
+    {
+      return;
+    }
+
+    const auto current = mode->current.integer;
+
+    // x64 no longer registers r_fullscreen, so we do it with the x86 flags.
+    //
+    const auto* fullscreen = Game::Dvar_RegisterBool("r_fullscreen", current == 0, Game::DVAR_ARCHIVE | Game::DVAR_LATCH, "Display game full screen");
+    Game::Dvar_SetBool(fullscreen, current == 0);
+
+    // Note that we leave r_noborder alone if the mode is windowed since our
+    // menu uses it to remove the border there.
+    //
+    if (current == 1)
+    {
+      Window::NoBorder.set(true);
+    }
+  }
+
   int Window::IsNoBorder()
   {
     return Window::NoBorder.get<bool>();

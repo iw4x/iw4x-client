@@ -4,6 +4,7 @@
 #include "QuickPatch.hpp"
 #include "TextRenderer.hpp"
 #include "Toast.hpp"
+#include "Window.hpp"
 
 namespace Components
 {
@@ -260,8 +261,12 @@ namespace Components
     //
     config->defaultDisplayMode = 2;
 
+    Window::ApplyDisplayMode();
+
     // Call original R_ConfigureRenderer()
-    return Utils::Hook::Call<void(Game::GfxConfiguration* config)>(0x1400334B0)(config);
+    Utils::Hook::Call<void(Game::GfxConfiguration* config)>(0x1400334B0)(config);
+
+    Window::SyncDisplayMode();
   }
 
   void QuickPatch::R_EnumDisplayModes_Hk(unsigned int adapterIndex)
