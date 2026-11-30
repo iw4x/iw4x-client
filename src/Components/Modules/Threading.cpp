@@ -55,9 +55,16 @@ namespace Components
       // If we caught some activity, process packets immediately to stay
       // responsive instead of waiting for the next cycle.
       //
+      // Note that IsRunning() is also true for a listen server. There the
+      // server thread processes server packets, and it synchronizes with the
+      // main thread before doing so. If we also process them here, then both
+      // threads can end up in the script VM at the same time, which corrupts
+      // it. So we only do this for a dedicated server, which has no server
+      // thread.
+      //
       if (r > 0)
       {
-        if (Dedicated::IsRunning())
+        if (Dedicated::IsEnabled() && Dedicated::IsRunning())
           Game::Com_ServerPacketEvent();
         else
           Game::Com_ClientPacketEvent();
