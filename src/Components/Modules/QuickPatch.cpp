@@ -784,6 +784,51 @@ namespace Components
       Game::Cbuf_InsertText(0, text.data());
     });
 
+    // The same goes for openScriptMenu, which sends a script menu response
+    // without opening the menu. What we have left is the menus'
+    // scriptmenuresponse action, which sends its response in the same way
+    // except that it uses the current menu's name. So we follow x86 here but
+    // use the same check as this action to see if responses are allowed.
+    //
+    // Note that if the server hasn't precached this menu, then x86 still
+    // sends the response, with -1 as the menu's index.
+    //
+    Command::Add("openScriptMenu", [](const Command::Params* params)
+    {
+      AssertOffset(Game::clientStatic_t, uiStarted, 0x110);
+      AssertOffset(Game::clientStatic_t, serverId, 0x40D3C);
+
+      constexpr int firstScriptMenu = 0x995; // First script menu configstring.
+      constexpr int maxScriptMenus = 32;
+
+      if (params->size() != 3)
+      {
+        Logger::Print("USAGE: openscriptmenu <parent menu name> <script menu response>\n");
+        Logger::Print("EXAMPLE: openscriptmenu ingame changeweapon\n");
+        return;
+      }
+
+      if (!Utils::Hook::Call<bool(int)>(0x14026A2C0)(0) || !Game::cls->uiStarted)
+      {
+        return;
+      }
+
+      int menu = -1;
+      for (int i = 0; i < maxScriptMenus; ++i)
+      {
+        const char* name = Game::CL_GetConfigString(firstScriptMenu + i);
+
+        if (*name != '\0' && Game::I_stricmp(params->get(1), name) == 0)
+        {
+          menu = i;
+          break;
+        }
+      }
+
+      const auto text = std::format("cmd mr {} {} {}\n", Game::cls->serverId, menu, params->get(2));
+      Game::Cbuf_AddText(0, text.data());
+    });
+
     // Note that on x86 we also have the dumptechsets command, which writes
     // the shaders and techsets in the x86 zone layout for ZoneBuilder. The
     // x64 build doesn't have ZoneBuilder.
