@@ -441,6 +441,21 @@ namespace zone
              h[0] == XFILE_HEADER_IW4X                            &&
              h[1] < XFILE_VERSION_IW4X;
     }
+
+    // Return true if f has the fastfile extension.
+    //
+    // We have to check this before looking at the contents. A backup that the
+    // user made next to the original (mp_crash.ff.bak, say) has a valid
+    // fastfile header, but IW4 never loads it and Unlinker cannot convert it.
+    //
+    // Note that Windows filenames are case-insensitive, so IW4 loads
+    // mp_crash.FF as well.
+    //
+    bool
+    fastfile (const fs::path& f)
+    {
+      return _wcsicmp (f.extension ().c_str (), L".ff") == 0;
+    }
   }
 
   // The groups.
@@ -741,7 +756,7 @@ namespace zone
 
           for (const fs::directory_entry& e: fs::directory_iterator (d))
           {
-            if (!e.is_regular_file ())
+            if (!fastfile (e.path ()) || !e.is_regular_file ())
               continue;
 
             string n (e.path ().filename ().generic_string ());
@@ -1965,7 +1980,7 @@ namespace zone
         {
           const fs::path& f (e.path ());
 
-          if (error_code ec; f.extension () != ".ff" || !e.is_regular_file (ec))
+          if (error_code ec; !fastfile (f) || !e.is_regular_file (ec))
             continue;
 
           fs::path t (converted_root / f);
