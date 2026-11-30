@@ -69,5 +69,7 @@ namespace Components
 
     static void Dvar_SetPartyHost(const Game::dvar_t* dvar, bool value);
     static void Dvar_ClearPartyHost(const Game::dvar_t* dvar, bool value);
+
+    static void GetAdjustedSafeArea_Hk(float* horizontal, float* vertical);
   };
 }

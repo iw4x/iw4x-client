@@ -474,6 +474,28 @@ namespace Components
     Game::Dvar_SetBool(Game::party_host, false);
   }
 
+  // Return the adjusted safe area that getadjustedsafeareahorizontal() and
+  // getadjustedsafeareavertical() give to the menus.
+  //
+  // IW4 takes it from the profile. The menus, however, are placed with the
+  // safeArea_adjusted_* dvars as they were when the renderer started. IW4
+  // also copies the profile to these dvars on every frame, so we cannot use
+  // their current values.
+  //
+  // In IW4 the two presumably always match since these dvars are read-only.
+  // But we allow changing them, for example, from the command line. The XP
+  // bar would then start at the new edge but keep its old width, and go off
+  // the screen on the right. So we calculate the safe area from the
+  // placement that IW4 uses to draw the menus.
+  //
+  void Dvar::GetAdjustedSafeArea_Hk(float* horizontal, float* vertical)
+  {
+    const auto* p = Game::ScrPlace_GetActivePlacement(0);
+
+    *horizontal = (p->realAdjustableMax[0] - p->realAdjustableMin[0]) / p->realViewportSize[0];
+    *vertical = (p->realAdjustableMax[1] - p->realAdjustableMin[1]) / p->realViewportSize[1];
+  }
+
   Dvar::Dvar()
   {
     // Keep the dvar descriptions, which x64 drops (see
@@ -636,6 +658,10 @@ namespace Components
     Utils::Hook::Xor<std::uint32_t>(0x1400F2C9B, Game::DVAR_ROM | Game::DVAR_ARCHIVE); //safeArea_adjusted_vertical
     Utils::Hook::Xor<std::uint8_t>(0x1400F2C06, Game::DVAR_CHEAT | Game::DVAR_ARCHIVE); //safeArea_horizontal
     Utils::Hook::Xor<std::uint8_t>(0x1400F2C3B, Game::DVAR_CHEAT | Game::DVAR_ARCHIVE); //safeArea_vertical
+
+    // Give the menus the safe area from their placement.
+    //
+    Utils::Hook(0x1400F0990, GetAdjustedSafeArea_Hk, HOOK_JUMP).install()->quick();
 
     // Don't allow setting cheat protected dvars via menus
     Utils::Hook(0x140261A75, SetFromStringByNameExternal, HOOK_CALL).install()->quick();
