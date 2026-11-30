@@ -83,7 +83,7 @@ newaction
 newaction
 {
   trigger     = "generate-buildinfo",
-  description = "Generate the build information headers (version.h, etc)",
+  description = "Generate the build information header (version.hpp)",
 
   execute = function ()
     local r = revision.load (_MAIN_SCRIPT_DIR)
@@ -350,7 +350,7 @@ project "iw4x"
 
   filter {}
 
-  -- We put the generated directory first so that its version.h takes
+  -- We put the generated directory first so that its version.hpp takes
   -- precedence over the one generate-linux.sh writes into the source tree.
   --
   includedirs
@@ -378,7 +378,6 @@ project "iw4x"
       }
       buildinputs
       {
-        path.join (generated_directory, "version.h"),
         path.join (generated_directory, "version.hpp"),
         "src/iw4x.manifest"
       }
@@ -474,7 +473,7 @@ project "iw4x"
         ".DEFAULT_GOAL := all",
         "prebuild: src/version.hpp",
         ".PHONY: force-buildinfo",
-        "src/version.h src/version.hpp &: force-buildinfo",
+        "src/version.hpp: force-buildinfo",
         "\t$(SILENT) " .. command
       }
     else

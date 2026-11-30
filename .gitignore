@@ -155,6 +155,5 @@ sentry.bash
 ### Visual Studio Code
 .vscode/
 
-### Generated headers
-version.h
+### Generated header
 version.hpp

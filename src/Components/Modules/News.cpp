@@ -2,7 +2,7 @@
 #include "Changelog.hpp"
 #include "StartupMessages.hpp"
 #include "rapidjson/document.h"
-#include "version.h"
+#include <version.hpp>
 
 #define NEWS_MOTD_DEFAULT "Welcome to IW4x Multiplayer!"
 

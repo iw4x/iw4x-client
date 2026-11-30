@@ -79,7 +79,7 @@ make -C build/mingw -j"$(nproc)" config=release_x64 PROTOC="$PWD/build/host-prot
 | `--disable-binary-check`    | Don't verify that the game executable is the supported one. |
 | `--sentry-dsn=URL`          | Submit crash reports to this Sentry DSN. Crash reporting is compiled out when it is not given. |
 | `--profile`                 | Build with Tracy (see [Profiling](#profiling)). |
-| `--no-buildinfo`            | Don't regenerate the build information (`version.h`) before each build. `generate-linux.sh` passes it since the build can't run git under Wine. |
+| `--no-buildinfo`            | Don't regenerate the build information (`version.hpp`) before each build. `generate-linux.sh` passes it since the build can't run git under Wine. |
 
 ## Command line arguments
 
