@@ -128,8 +128,14 @@ namespace Game
   //
   extern void SV_Map_f();
 
-  // As above but the way the devmap command does it, which leaves the party
-  // and the online game first and enables cheats on the new server.
+  // Stop the lobby and the private party if we are in them. This also clears
+  // party_host.
+  //
+  extern void SV_StopParties();
+
+  // Load the map like SV_Map_f() but the way devmap does it, which leaves
+  // the party and the online game first and enables cheats on the new
+  // server.
   //
   extern void SV_DevMap_f();
 

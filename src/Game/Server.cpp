@@ -317,25 +317,33 @@ namespace Game
     SV_Map(map, mapIsPreloaded);
   }
 
-  void SV_DevMap_f()
+  void SV_StopParties()
   {
     AssertOffset(PartyData, inParty, 0x1814);
 
-    const char* map (SV_Argv(1));
-    if (*map == '\0')
+    // Note that the order is important: stopping the lobby in the online
+    // game can start a private party, which we then also have to stop.
+    //
+    if (g_lobbyData->inParty)
     {
-      return;
+      Party_StopParty(g_lobbyData);
     }
 
     if (g_partyData->inParty)
     {
       Party_StopParty(g_partyData);
     }
+  }
 
-    if (g_lobbyData->inParty)
+  void SV_DevMap_f()
+  {
+    const char* map (SV_Argv(1));
+    if (*map == '\0')
     {
-      Party_StopParty(g_lobbyData);
+      return;
     }
+
+    SV_StopParties();
 
     Com_Shutdown("EXE_SERVERKILLED");
 
