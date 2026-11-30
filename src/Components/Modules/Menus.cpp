@@ -42,10 +42,15 @@ namespace Components
     // IW4 has no notion of clipping a cell, but its renderer does have a
     // scissor, which the UI already uses in a couple of places (see the calls
     // at 0x14025FDD7 and 0x1402688E3). So what we do is set the scissor to the
-    // cell's rect, let IW4 draw the cell, and clear the scissor again. The
-    // rect is in the item's coordinates and UI_SetScissor() turns it into
-    // screen ones the same way IW4 does for the cell's text, which means we
-    // also get to clip the icons in the icon columns.
+    // cell's rect, let IW4 draw the cell, and clear the scissor again. This
+    // way we also get to clip the icons in the icon columns.
+    //
+    // The rect is in the item's coordinates, so we first turn it into screen
+    // ones. While UI_SetScissor() can do this, it also clamps the rect to the
+    // safe area, which IW4 doesn't do for the cell's text. On a 4:3 screen
+    // this cuts off the ping and password columns. So we use
+    // ScrPlace_ApplyRect() instead, the same as IW4 does for the text, and
+    // only clamp the rect to the screen.
     //
     // We only do this for the server browser, though. The menus IW4 ships
     // count on the text spilling over. The party list, for example, declares
@@ -93,14 +98,33 @@ namespace Components
       }
 
       const Game::rectDef_s& r (item->window.rect);
+      const auto* p (Game::ScrPlace_GetActivePlacement(dc->localClientNum));
 
-      Game::UI_SetScissor(Game::ScrPlace_GetActivePlacement(dc->localClientNum),
-                          x,
-                          y,
-                          width,
-                          height,
-                          r.horzAlign,
-                          r.vertAlign);
+      float sx (x);
+      float sy (y);
+      float sw (width);
+      float sh (height);
+
+      Game::ScrPlace_ApplyRect(p, &sx, &sy, &sw, &sh, r.horzAlign, r.vertAlign);
+
+      const float left   (std::clamp(sx,      0.0f, p->realViewportSize[0]));
+      const float top    (std::clamp(sy,      0.0f, p->realViewportSize[1]));
+      const float right  (std::clamp(sx + sw, 0.0f, p->realViewportSize[0]));
+      const float bottom (std::clamp(sy + sh, 0.0f, p->realViewportSize[1]));
+
+      const int l (static_cast<int>(left + 0.5f));
+      const int t (static_cast<int>(top + 0.5f));
+      const int w (static_cast<int>(right + 0.5f) - l);
+      const int h (static_cast<int>(bottom + 0.5f) - t);
+
+      // Don't draw the cell if it's off the screen.
+      //
+      if (w <= 0 || h <= 0)
+      {
+        return;
+      }
+
+      Game::R_AddCmdSetScissorValues(l, t, w, h);
 
       Item_ListBox_PaintTextElem_Original(dc, item, index, column, max_chars, alignment, x, y, width, height, selected);
 
