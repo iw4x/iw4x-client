@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstddef>   // offsetof
 #include <cstdint>
+#include <cstring>   // strlen(), strncmp()
 #include <format>    // format_to_n()
 #include <span>
 
@@ -77,6 +78,46 @@ namespace Components
       });
     }
 
+    // Return true if we should skip the command's notify since too many
+    // reliable commands are pending and they already include one for it.
+    //
+    // A command that runs over and over (say, from a menu slider's action
+    // while dragging it) can add notifies faster than the server acknowledges
+    // them. And once more than 128 reliable commands are pending, IW4 drops
+    // the client with "Client command overflow".
+    //
+    // Note that we don't skip every notify past the threshold, since scripts
+    // may well need it (for +attack, etc). Note also that we only compare
+    // names, so a pending notify counts even if its arguments are different.
+    //
+    bool
+    notify_pending (int local_client, const char* command)
+    {
+      const Game::clientConnection_t& c (
+        Game::clientConnections[local_client]);
+
+      AssertOffset (Game::clientConnection_t, reliableSequence, 0x134);
+      AssertOffset (Game::clientConnection_t, reliableAcknowledge, 0x138);
+      AssertOffset (Game::clientConnection_t, reliableCommands, 0x13C);
+
+      if (c.reliableSequence - c.reliableAcknowledge < 64)
+        return false;
+
+      const size_t n (strlen (command));
+
+      for (int i (c.reliableAcknowledge + 1); i <= c.reliableSequence; ++i)
+      {
+        const char* r (c.reliableCommands[i & 127]);
+
+        if (strncmp (r, "nt ", 3) == 0       &&
+            strncmp (r + 3, command, n) == 0 &&
+            (r[3 + n] == '\0' || r[3 + n] == ' '))
+          return true;
+      }
+
+      return false;
+    }
+
     // Tell the server about the command that Cmd_ExecuteSingleCommand() has
     // just tokenized, the way x86 does before running it.
     //
@@ -101,7 +142,8 @@ namespace Components
 
       const span<const char*> args (a.argv[0], a.argc[0]);
 
-      if (contains (unnotified_commands, args[0]))
+      if (contains (unnotified_commands, args[0]) ||
+          notify_pending (local_client, args[0]))
         return;
 
       // Build the command in a buffer as large as a reliable command, cutting
@@ -133,13 +175,18 @@ namespace Components
     // send_command_notify() now tells the server about these two as well, so
     // we skip them here to keep the scripts from being notified twice.
     //
+    // Note that these notifies don't go through send_command_notify(), so we
+    // have to check for pending ones here as well.
+    //
     const auto CL_SendBindingNotify (
       reinterpret_cast<void (*) (int, int)> (0x1400F8740));
 
     void
     send_binding_notify (int local_client, int binding)
     {
-      if (contains (buffered_bindings, Game::keyBindingCommands[binding]))
+      const char* c (Game::keyBindingCommands[binding]);
+
+      if (contains (buffered_bindings, c) || notify_pending (local_client, c))
         return;
 
       CL_SendBindingNotify (local_client, binding);
