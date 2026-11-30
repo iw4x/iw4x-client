@@ -24,25 +24,19 @@ To use the `iw4x.dll`, you must have a valid Modern Warfare 2 installation with 
 
 ### Cross-compiling with MinGW-w64
 
-On Linux, we can cross-compile IW4x using MinGW-w64. This requires a native Premake 5.0.0 or later, GNU Make 4.3 or later, UASM, and a 64-bit MinGW-w64 GCC toolchain with POSIX threads and C++20 `<format>` support. The latter should provide `x86_64-w64-mingw32-g++` and `x86_64-w64-mingw32-windres`.
+On Linux, we can cross-compile IW4x using MinGW-w64. This requires GNU Make 4.3 or later and a 64-bit MinGW-w64 GCC toolchain with POSIX threads and C++20 `<format>` support. The latter should provide `x86_64-w64-mingw32-g++` and `x86_64-w64-mingw32-windres`.
 
 We can then build IW4x as follows:
 
 ```sh
 git submodule update --init
-premake5 --mingw gmake
+tools/linux/premake5 --mingw gmake
 make -C build/mingw -j"$(nproc)" config=release_x64
 ```
 
 For a Debug build, use `config=debug_x64`. The resulting DLL and Sentry helpers can be found under `build/mingw/bin/x64/Release/` (or `Debug/`).
 
-Note that we need a native `protoc` 3.20.3 to match the bundled Protobuf runtime. If this version is not available on the host, we can build it from the bundled sources:
-
-```sh
-cmake -S upstream/protobuf/cmake -B build/host-protobuf -Dprotobuf_BUILD_TESTS=OFF
-cmake --build build/host-protobuf --target protoc --parallel
-make -C build/mingw -j"$(nproc)" config=release_x64 PROTOC="$PWD/build/host-protobuf/protoc"
-```
+Premake 5.0.0, `protoc` 3.20.3, and UASM 2.60 are bundled in `tools/linux/`. They require an x86_64 host with glibc 2.34 or later, and Premake also requires `libuuid`. On other hosts, install Premake 5.0.0 or later, `protoc` 3.20.3, and UASM. Note that the `protoc` version has to match the bundled Protobuf runtime. To use a different `protoc` or UASM, pass its path to make with `PROTOC=` or `UASM=`.
 
 <details>
 <summary>Development Setup</summary>
@@ -160,7 +154,7 @@ sh generate-linux.sh --profile release
 With the MinGW-w64 build from above, the option goes to premake:
 
 ```sh
-premake5 --mingw --profile gmake
+tools/linux/premake5 --mingw --profile gmake
 make -C build/mingw -j"$(nproc)" config=release_x64
 ```
 

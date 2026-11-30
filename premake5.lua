@@ -21,6 +21,19 @@ local mingw = _OPTIONS["mingw"]
 local build_directory = path.join (_MAIN_SCRIPT_DIR, "build", mingw and "mingw" or "")
 local generated_directory = path.join (build_directory, "src")
 
+-- Return the path to a bundled Linux tool, relative to the build directory.
+-- If the host cannot run the bundled tools, then return the tool's name, in
+-- which case make searches for it in PATH.
+--
+local function bundled_tool (name)
+  if os.host () == "linux" and os.hostarch () == "x86_64" then
+    return path.getrelative (build_directory,
+                             path.join (_MAIN_SCRIPT_DIR, "tools/linux", name))
+  end
+
+  return name
+end
+
 newoption
 {
   trigger     = "mingw",
@@ -363,7 +376,7 @@ project "iw4x"
   -- Visual Studio resource editor needs to open Resource.rc.
   --
   if mingw then
-    makesettings {"UASM ?= uasm"}
+    makesettings {"UASM ?= " .. bundled_tool ("uasm")}
 
     -- Note that windres doesn't recognize -isystem, so we only pass it the
     -- -I directories, which are the ones the resource script includes from.
@@ -525,7 +538,14 @@ group ""
 --
 if mingw then
   project "protobuf"
-    makesettings {"PROTOC ?= protoc", ".DEFAULT_GOAL := all"}
+
+    -- Note that the protoc version has to match the Protobuf runtime.
+    --
+    makesettings
+    {
+      "PROTOC ?= " .. bundled_tool ("protoc"),
+      ".DEFAULT_GOAL := all"
+    }
 
     local proto_directory = path.join (_MAIN_SCRIPT_DIR, "src/Proto")
     local output_directory = path.join (generated_directory, "proto")

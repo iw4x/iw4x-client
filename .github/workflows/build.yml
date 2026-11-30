@@ -72,7 +72,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          dnf install -y cmake curl-minimal gcc-c++ git gzip make tar unzip \
+          dnf install -y git libuuid make \
             mingw64-binutils mingw64-gcc-c++ mingw64-winpthreads-static
 
       - name: Check out files
@@ -82,35 +82,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Premake and UASM
-        run: |
-          tools_dir="$(mktemp -d)"
-          cd "$tools_dir"
-          curl -fsSLo premake.tar.gz https://github.com/premake/premake-core/releases/download/v5.0.0/premake-5.0.0-linux.tar.gz
-          curl -fsSLo uasm.zip https://github.com/Terraspace/UASM/releases/download/v2.57r/uasm257_linux64.zip
-          sha256sum -c <<'CHECKSUMS'
-          8e50e143402de3ce0f0fefe4bb3f4f6a7db46c7d66203dc9f134c0348ebfe6c5  premake.tar.gz
-          d9fecb2226f66c7e48d81402fc13a67eda23507be9067a2983ee14ec7d68a94f  uasm.zip
-          CHECKSUMS
-          tar -xzf premake.tar.gz premake5
-          unzip -q uasm.zip uasm
-          chmod +x premake5 uasm
-          echo "$tools_dir" >> "$GITHUB_PATH"
-
-      - name: Build host protoc
-        run: |
-          cmake -S upstream/protobuf/cmake -B build/host-protobuf \
-            -DCMAKE_BUILD_TYPE=Release -Dprotobuf_BUILD_TESTS=OFF
-          cmake --build build/host-protobuf --target protoc --parallel "$(nproc)"
-
       - name: Build MinGW binaries
         env:
           MAKE_CONFIG: ${{ matrix.make_config }}
         run: |
           git config --global --add safe.directory "$PWD"
-          premake5 --mingw gmake
-          make -C build/mingw -j"$(nproc)" config="$MAKE_CONFIG" \
-            PROTOC="$PWD/build/host-protobuf/protoc"
+          tools/linux/premake5 --mingw gmake
+          make -C build/mingw -j"$(nproc)" config="$MAKE_CONFIG"
 
       - name: Upload MinGW binaries
         uses: actions/upload-artifact@v4
