@@ -86,10 +86,10 @@ jobs:
         run: |
           tools_dir="$(mktemp -d)"
           cd "$tools_dir"
-          curl -fsSLo premake.tar.gz https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz
+          curl -fsSLo premake.tar.gz https://github.com/premake/premake-core/releases/download/v5.0.0/premake-5.0.0-linux.tar.gz
           curl -fsSLo uasm.zip https://github.com/Terraspace/UASM/releases/download/v2.57r/uasm257_linux64.zip
           sha256sum -c <<'CHECKSUMS'
-          63edd3e7461eebdd45b500a3c7e8ad4e7a67d68f230010f9a97cbb71b4ec59c8  premake.tar.gz
+          8e50e143402de3ce0f0fefe4bb3f4f6a7db46c7d66203dc9f134c0348ebfe6c5  premake.tar.gz
           d9fecb2226f66c7e48d81402fc13a67eda23507be9067a2983ee14ec7d68a94f  uasm.zip
           CHECKSUMS
           tar -xzf premake.tar.gz premake5
