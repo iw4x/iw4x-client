@@ -8,7 +8,7 @@ namespace Steam
   // friends see as the game being played with the title that the game
   // registers. The game publishes a record with the app id and the title and
   // makes sure that Companion is running in the Steam client. See the
-  // companion manual (deps/companion/libcompanion/doc/manual.cli) for the
+  // companion manual (upstream/companion/libcompanion/doc/manual.cli) for the
   // protocol details.
   //
   // On Windows the record is a named file mapping and the game attaches

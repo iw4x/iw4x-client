@@ -13,7 +13,7 @@
 --
 local targets = ...
 
-local oat_directory = path.join (_MAIN_SCRIPT_DIR, "deps/oat")
+local oat_directory = path.join (_MAIN_SCRIPT_DIR, "upstream/oat")
 local templated_directory = path.join (_MAIN_SCRIPT_DIR, "build",
                                        _OPTIONS["mingw"] and "mingw" or "",
                                        "src/oat")

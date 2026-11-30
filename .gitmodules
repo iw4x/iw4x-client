@@ -1,53 +1,53 @@
 [submodule "deps/companion"]
-	path = deps/companion
+	path = upstream/companion
 	url = https://github.com/iw4x/companion.git
 [submodule "deps/discord-rpc"]
-	path = deps/discord-rpc
+	path = upstream/discord-rpc
 	url = https://github.com/discord/discord-rpc.git
 [submodule "deps/dxsdk"]
-	path = deps/dxsdk
+	path = upstream/dxsdk
 	url = https://github.com/devKlausS/dxsdk.git
 [submodule "deps/GSL"]
-	path = deps/GSL
+	path = upstream/GSL
 	url = https://github.com/microsoft/GSL.git
 [submodule "deps/iw4-open-formats"]
-	path = deps/iw4-open-formats
+	path = upstream/iw4-open-formats
 	url = https://github.com/iw4x/iw4-open-formats.git
 [submodule "deps/json"]
-	path = deps/json
+	path = upstream/json
 	url = https://github.com/nlohmann/json.git
 [submodule "deps/libtomcrypt"]
-	path = deps/libtomcrypt
+	path = upstream/libtomcrypt
 	url = https://github.com/libtom/libtomcrypt.git
 [submodule "deps/libtommath"]
-	path = deps/libtommath
+	path = upstream/libtommath
 	url = https://github.com/libtom/libtommath.git
 [submodule "deps/mongoose"]
-	path = deps/mongoose
+	path = upstream/mongoose
 	url = https://github.com/cesanta/mongoose.git
 [submodule "deps/pdcurses"]
-	path = deps/pdcurses
+	path = upstream/pdcurses
 	url = https://github.com/wmcbrine/PDCurses.git
 [submodule "deps/protobuf"]
-	path = deps/protobuf
+	path = upstream/protobuf
 	url = https://github.com/google/protobuf.git
 	branch = 3.20.x
 [submodule "deps/rapidjson"]
-	path = deps/rapidjson
+	path = upstream/rapidjson
 	url = https://github.com/Tencent/rapidjson.git
 [submodule "deps/sentry-native"]
-	path = deps/sentry-native
+	path = upstream/sentry-native
 	url = https://github.com/getsentry/sentry-native.git
 [submodule "deps/sqlite"]
-	path = deps/sqlite
+	path = upstream/sqlite
 	url = https://github.com/build2-packaging/sqlite.git
 [submodule "deps/tracy"]
-	path = deps/tracy
+	path = upstream/tracy
 	url = https://github.com/wolfpld/tracy.git
 [submodule "deps/zlib"]
-	path = deps/zlib
+	path = upstream/zlib
 	url = https://github.com/madler/zlib.git
 [submodule "deps/oat"]
-	path = deps/oat
+	path = upstream/oat
 	url = https://github.com/iw4x-x64/oat.git
 	branch = iw4x

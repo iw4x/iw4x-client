@@ -71,7 +71,7 @@ update_submodules ()
 {
   run git submodule update --init
   run git submodule foreach --quiet \
-    'test $sm_path = deps/sentry-native || test $sm_path = deps/oat || git submodule update --init --recursive'
+    'test $sm_path = upstream/sentry-native || test $sm_path = upstream/oat || git submodule update --init --recursive'
 }
 
 # Check whether the specified command exists. If the hint is provided, print it

@@ -28,7 +28,7 @@
 // which does the rest the same way as x86.
 //
 // The catch is that OAT needs C++23 while the client is C++20. So the shim
-// is compiled as part of the oat target (see deps/premake/oat.lua) and this
+// is compiled as part of the oat target (see upstream/premake/oat.lua) and this
 // header is the only thing the two sides share. That's why it keeps to
 // what C++20 has and only declares the few game types it mentions rather
 // than include anything from OAT.

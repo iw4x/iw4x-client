@@ -39,7 +39,7 @@ For a Debug build, use `config=debug_x64`. The resulting DLL and Sentry helpers 
 Note that we need a native `protoc` 3.20.3 to match the bundled Protobuf runtime. If this version is not available on the host, we can build it from the bundled sources:
 
 ```sh
-cmake -S deps/protobuf/cmake -B build/host-protobuf -Dprotobuf_BUILD_TESTS=OFF
+cmake -S upstream/protobuf/cmake -B build/host-protobuf -Dprotobuf_BUILD_TESTS=OFF
 cmake --build build/host-protobuf --target protoc --parallel
 make -C build/mingw -j"$(nproc)" config=release_x64 PROTOC="$PWD/build/host-protobuf/protoc"
 ```

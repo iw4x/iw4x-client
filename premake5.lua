@@ -4,7 +4,7 @@
 --
 --   tools\premake5 vs2022
 --
--- Note that the third-party libraries come from the submodules in deps/,
+-- Note that the third-party libraries come from the submodules in upstream/,
 -- which generate.bat and generate-linux.sh fetch first.
 --
 local module_directory = path.join (_MAIN_SCRIPT_DIR, "premake")
@@ -122,8 +122,8 @@ end
 -- Note that we skip iw4-open-formats: it describes 32-bit asset structures
 -- and only zone tools use it (see below).
 --
-local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "deps"))
-targets:load (path.join (_MAIN_SCRIPT_DIR, "deps/premake"),
+local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "upstream"))
+targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"),
               {"iw4-open-formats"})
 
 workspace "iw4x"
@@ -219,7 +219,7 @@ project "iw4x"
   end
 
   -- Link the Windows libraries that the client uses. Note that d3dx9 comes
-  -- from the DirectX SDK with Visual Studio (see deps/premake/dxsdk.lua)
+  -- from the DirectX SDK with Visual Studio (see upstream/premake/dxsdk.lua)
   -- and from MinGW-w64 itself otherwise.
   --
   links
@@ -285,7 +285,7 @@ project "iw4x"
   -- OpenAssetTools shim.
   --
   -- The shim between OpenAssetTools and the client is C++23 like the rest
-  -- of OAT, and so the oat library builds it (see deps/premake/oat.lua).
+  -- of OAT, and so the oat library builds it (see upstream/premake/oat.lua).
   --
   removefiles
   {
@@ -521,7 +521,7 @@ group ""
 -- Compile the client messages (src/Proto/*.proto) into the generated
 -- directory, where the client includes them from as <proto/...>.
 --
--- Note that the rule runs in the protobuf project (see deps/premake/
+-- Note that the rule runs in the protobuf project (see upstream/premake/
 -- protobuf.lua), which lives in the build directory like every project.
 --
 if mingw then

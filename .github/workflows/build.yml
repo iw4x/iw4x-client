@@ -99,7 +99,7 @@ jobs:
 
       - name: Build host protoc
         run: |
-          cmake -S deps/protobuf/cmake -B build/host-protobuf \
+          cmake -S upstream/protobuf/cmake -B build/host-protobuf \
             -DCMAKE_BUILD_TYPE=Release -Dprotobuf_BUILD_TESTS=OFF
           cmake --build build/host-protobuf --target protoc --parallel "$(nproc)"
 

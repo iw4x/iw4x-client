@@ -106,7 +106,7 @@ local common_defines =
 
 local mingw_options = _OPTIONS["mingw"] and
   {'-include "' .. path.join (_MAIN_SCRIPT_DIR,
-                              "deps/extra/sentry/mingw-thread.h") .. '"'} or nil
+                              "upstream/extra/sentry/mingw-thread.h") .. '"'} or nil
 
 -- System libraries that the library and the crash daemon link.
 --

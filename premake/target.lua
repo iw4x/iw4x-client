@@ -1,6 +1,6 @@
 -- Third-party targets of the build and the set that owns them.
 --
--- Each script in deps/premake/ describes the targets of one third-party
+-- Each script in upstream/premake/ describes the targets of one third-party
 -- library by declaring them through the target set (see target_set below),
 -- one table of settings per target. For example:
 --
@@ -22,7 +22,7 @@
 -- itself.
 --
 -- Note that the paths in a description are relative to the target
--- directory, which is itself relative to the directory of the set (deps/).
+-- directory, which is itself relative to the directory of the set (upstream/).
 --
 
 -- Make a class, derived from base if specified.
