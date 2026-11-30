@@ -38,6 +38,8 @@ For a Debug build, use `config=debug_x64`. The resulting DLL and Sentry helpers 
 
 Premake 5.0.0, `protoc` 3.20.3, and UASM 2.60 are bundled in `tools/linux/`. They require an x86_64 host with glibc 2.34 or later, and Premake also requires `libuuid`. On other hosts, install Premake 5.0.0 or later, `protoc` 3.20.3, and UASM. Note that the `protoc` version has to match the bundled Protobuf runtime. To use a different `protoc` or UASM, pass its path to make with `PROTOC=` or `UASM=`.
 
+UASM is distributed under the [Sybase Open Watcom Public License](LEGAL), and using it constitutes acceptance of this license. If you do not accept all of its terms, do not use the bundled UASM. Its source code is available under the same license from the [UASM repository](https://github.com/Terraspace/UASM/tree/v2.60).
+
 <details>
 <summary>Development Setup</summary>
 
