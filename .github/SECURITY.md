@@ -1,18 +1,31 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-To report a security issue, please [create a GitHub security advisory](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability).
+Please report security vulnerabilities privately through GitHub, since
+public issues and pull requests are visible to everyone. Open the Security
+tab of this repository and select "Report a vulnerability" (see
+[Privately reporting a security vulnerability](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
+for details).
 
-### Alternative Contact Methods
+A useful report says which <component> and version (a release or a commit)
+is affected and what an attacker can achieve with the vulnerability. Include
+the steps to reproduce it and, if you have one, a proof of concept.
 
-Alternatively, you may contact us directly through **Discord**:
+## What happens next
 
-- Primary Contact: `wroyca`
-- IW4x Discord Server: https://iw4x.io/discord
+The IW4x projects are maintained by volunteers, who give a security report
+priority over their other work. There is no guaranteed response time. Once
+we have acknowledged the report, we work on the fix in a private security
+advisory and publish the advisory together with the release that contains
+the fix. The advisory credits you as the reporter unless you prefer
+otherwise.
 
-Please mention that you are reporting a security vulnerability when contacting us for priority response.
+Please do not disclose the vulnerability publicly until the fix is
+released. If you believe the fix is taking too long, say so in the advisory
+and we will agree on a date with you.
 
-## Response Expectations
+## Supported versions
 
-IW4x is an open-source project maintained by volunteers in their spare time. While we take security issues seriously and will make every effort to respond promptly, response times may vary depending on maintainer availability. We greatly appreciate responsible disclosure and your patience as we work to address any reported vulnerabilities.
+Security fixes are made to the latest release of each package and are not
+backported to earlier releases.
