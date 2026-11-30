@@ -720,6 +720,40 @@ namespace Components
       Game::Com_Quit_f();
     });
 
+    // The x64 build also doesn't register vstr. Here Cmd_Vstr_f() is gone as
+    // well, so we reimplement it. Note that we have to insert the text so that
+    // it's executed before any commands that are already in the buffer.
+    //
+    // Note also that x86 accepts enum dvars but then uses their index as a
+    // string pointer. We use the enum string instead.
+    //
+    Command::Add("vstr", [](const Command::Params* params)
+    {
+      if (params->size() != 2)
+      {
+        Logger::Print("vstr <variablename> : execute a variable command\n");
+        return;
+      }
+
+      const auto* name = params->get(1);
+      const auto* dvar = Game::Dvar_FindVar(name);
+
+      if (!dvar)
+      {
+        Logger::Print("{} doesn't exist\n", name);
+        return;
+      }
+
+      if (dvar->type != Game::DVAR_TYPE_STRING && dvar->type != Game::DVAR_TYPE_ENUM)
+      {
+        Logger::Print("{} is not a string-based dvar\n", dvar->name);
+        return;
+      }
+
+      const auto text = std::format("{}\n", Game::Dvar_DisplayableValue(dvar));
+      Game::Cbuf_InsertText(0, text.data());
+    });
+
     // Note that on x86 we also have the dumptechsets command, which writes
     // the shaders and techsets in the x86 zone layout for ZoneBuilder. The
     // x64 build doesn't have ZoneBuilder.
