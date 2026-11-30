@@ -411,6 +411,18 @@ namespace Components
     //
     Utils::Hook::Nop(0x1400CEF4B, 27);
 
+    // Fix out-of-bounds write when compass reuses a plane.
+    //
+    // This is similar to missiles above except that a plane is 0x30 bytes, so
+    // only the last store's upper half is out of bounds. It clears the next
+    // plane's entity number. For the last plane, this is the first
+    // CompassVehicle's entityNum.
+    //
+    // Here we still need the lower half, so we change REX.W to plain REX,
+    // which turns this store into a 4-byte one.
+    //
+    Utils::Hook::Set<BYTE>(0x1400CFF6A, 0x40);
+
     // Add ultrawide support
     Utils::Hook(0x14002FF75, QuickPatch::Dvar_RegisterAspectRatioDvar, HOOK_CALL).install()->quick();
     Utils::Hook(0x140031E8D, QuickPatch_SetAspectRatio_Stub, HOOK_JUMP).install()->quick();
