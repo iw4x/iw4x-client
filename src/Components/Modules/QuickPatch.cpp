@@ -793,11 +793,9 @@ namespace Components
     // developer_Script 1
     Utils::Hook(0x1401F4A49, QuickPatch::Dvar_RegisterDeveloperScript, HOOK_CALL).install()->quick();
 
-    // Disable cheat protection for dvars
+    // Note that on x86 we also disable cheat protection for dvars here. On
+    // x64 we keep it (see Dvar::Dvar_SetVariant_Hk()).
     //
-    // Note that x64 inlines Dvar_IsCheatProtected() into Dvar_SetVariant().
-    //
-    Utils::Hook::Set<BYTE>(0x1402860CF, 0xEB);
 #else
     // Note that on x86 we also remove the missing tag message, which x64
     // compiles out.

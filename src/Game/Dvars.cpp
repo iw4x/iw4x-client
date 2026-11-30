@@ -53,6 +53,7 @@ namespace Game
   Dvar_SetFromStringByNameFromSource_t Dvar_SetFromStringByNameFromSource = Dvar_SetFromStringByNameFromSource_t(0x140285A80);
   Dvar_SetFromStringFromSource_t Dvar_SetFromStringFromSource = Dvar_SetFromStringFromSource_t(0x140285AF0);
   Dvar_SetVariant_t Dvar_SetVariant = Dvar_SetVariant_t(0x140286030);
+  Dvar_OverrideCheatProtection_t Dvar_OverrideCheatProtection = Dvar_OverrideCheatProtection_t(0x140284180);
   Dvar_SetStringByName_t Dvar_SetStringByName = Dvar_SetStringByName_t(0x140285F90);
   Dvar_SetString_t Dvar_SetString = Dvar_SetString_t(0x140285F30);
   Dvar_SetBool_t Dvar_SetBool = Dvar_SetBool_t(0x140285460);
@@ -76,6 +77,7 @@ namespace Game
   const dvar_t** dev_timescale = reinterpret_cast<const dvar_t**>(0x141BD7900);
 
   const dvar_t* dvar_cheats;
+  bool* dvar_overrideCheatProtection = reinterpret_cast<bool*>(0x140425D78);
   const dvar_t* party_host;
 
   const dvar_t** fs_cdpath = reinterpret_cast<const dvar_t**>(0x1466429F8);

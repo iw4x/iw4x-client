@@ -45,6 +45,11 @@ namespace Game
   typedef void(*Dvar_SetVariant_t)(dvar_t* dvar, DvarValue value, DvarSetSource source);
   extern Dvar_SetVariant_t Dvar_SetVariant;
 
+  typedef void(*Dvar_OverrideCheatProtection_t)(bool enabled);
+  extern Dvar_OverrideCheatProtection_t Dvar_OverrideCheatProtection;
+
+  extern bool* dvar_overrideCheatProtection;
+
   typedef void(*Dvar_SetStringByName_t)(const char* dvarName, const char* value);
   extern Dvar_SetStringByName_t Dvar_SetStringByName;
 

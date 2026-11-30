@@ -7,6 +7,7 @@ namespace Components
 
   Game::Dvar_RegisterNew_t Dvar::Dvar_RegisterNew_Original;
   Game::Dvar_Reregister_t Dvar::Dvar_Reregister_Original;
+  Game::Dvar_SetVariant_t Dvar::Dvar_SetVariant_Original;
 
   Dvar::Var::Var(const std::string& dvarName)
     : dvar_(Game::Dvar_FindVar(dvarName.data()))
@@ -228,6 +229,61 @@ namespace Components
     {
       Game::Dvar_SetDescription(dvar, description);
     }
+
+    // Reset cheat-protected dvars, which x86 also does here but x64 doesn't.
+    // Without this a dvar that was set before its registration (for example,
+    // with +set on the command line) keeps its value.
+    //
+    if ((dvar->flags & Game::DVAR_CHEAT) && AreCheatsDisabled())
+    {
+      Game::Dvar_SetVariant(dvar, dvar->reset, Game::DVAR_SOURCE_INTERNAL);
+    }
+  }
+
+  // Note that sv_cheats is NULL until we register it (see the constructor).
+  //
+  bool Dvar::AreCheatsDisabled()
+  {
+    return Game::dvar_cheats && !Game::dvar_cheats->current.enabled && !*Game::dvar_overrideCheatProtection;
+  }
+
+  // Check for cheat protection, as on x86. The x64 check ignores sv_cheats, so
+  // we disable it and do ours first (see the constructor).
+  //
+  // Unlike on x86, we also do it in the debug build. Note that
+  // Dvar_SetVariant() itself handles read-only and init dvars.
+  //
+  void Dvar::Dvar_SetVariant_Hk(Game::dvar_t* dvar, Game::DvarValue value, Game::DvarSetSource source)
+  {
+    if (source == Game::DVAR_SOURCE_EXTERNAL && (dvar->flags & Game::DVAR_CHEAT) && !(dvar->flags & (Game::DVAR_ROM | Game::DVAR_INIT)) && AreCheatsDisabled())
+    {
+      if (!Game::Dvar_ValuesEqual(dvar->type, dvar->current, value))
+      {
+        Logger::Print(Game::CON_CHANNEL_SYSTEM, "{} is cheat protected.\n", dvar->name);
+      }
+
+      return;
+    }
+
+    Dvar_SetVariant_Original(dvar, value, source);
+  }
+
+  // Allow fastfile configs to set cheat-protected dvars, as on x86.
+  //
+  void Dvar::Cmd_Exec_ExecuteBuffer_Hk(int localClientNum, int controllerIndex, const char* buffer, void* execute)
+  {
+    Game::Dvar_OverrideCheatProtection(true);
+    Utils::Hook::Call<void(int, int, const char*, void*)>(0x1401E6D00)(localClientNum, controllerIndex, buffer, execute);
+    Game::Dvar_OverrideCheatProtection(false);
+  }
+
+  // As above, but for playlist rules.
+  //
+  void Dvar::Playlist_ExecuteBuffer_Hk(int localClientNum, int controllerIndex, const char* buffer)
+  {
+    Game::Dvar_OverrideCheatProtection(true);
+    Utils::Hook::Call<void(int, int, const char*)>(0x1401E6CF0)(localClientNum, controllerIndex, buffer);
+    Game::Dvar_OverrideCheatProtection(false);
   }
 
   const Game::dvar_t* Dvar::Dvar_RegisterName(const char* dvarName, const char* /*value*/, std::uint16_t flags, const char* description)
@@ -428,6 +484,31 @@ namespace Components
     //
     Dvar_RegisterNew_Original = Utils::Hook::Detour(0x140284790, 5, &Dvar_RegisterNew_Hk);
     Dvar_Reregister_Original = Utils::Hook::Detour(0x140284FC0, 5, &Dvar_Reregister_Hk);
+
+    // Restore the x86 cheat protection.
+    //
+    // On x86 cheat-protected dvars can only be set with sv_cheats 1. Fastfile
+    // configs and playlist rules are exempt since they override the protection.
+    // x64 has no console and ignores sv_cheats. There the override is always
+    // on, except when executing a config from disk. So with our console
+    // anyone can set these dvars (r_znear, for example).
+    //
+    // So we turn the override off, keep it off after a config from disk, and
+    // turn it on in the same two places as x86. Note that x64 inlines
+    // Dvar_IsCheatProtected() into Dvar_SetVariant(), and we make its jump
+    // unconditional since Dvar_SetVariant_Hk() replaces it.
+    //
+    *Game::dvar_overrideCheatProtection = false;
+    Utils::Hook::Set<std::uint8_t>(0x1401E7262, 0); // Cmd_Exec_f
+    Utils::Hook::Set<std::uint8_t>(0x1402860CF, 0xEB); // Dvar_SetVariant
+    Dvar_SetVariant_Original = Utils::Hook::Detour(0x140286030, 5, &Dvar_SetVariant_Hk);
+
+    Utils::Hook(0x1401E72BB, Cmd_Exec_ExecuteBuffer_Hk, HOOK_CALL).install()->quick(); // Cmd_Exec_f
+
+    for (const auto place : {0x14025A550, 0x14025A564, 0x14025A57C})
+    {
+      Utils::Hook(place, Playlist_ExecuteBuffer_Hk, HOOK_CALL).install()->quick();
+    }
 
     // x64 no longer registers sv_cheats in Dvar_Init() but still reads it by
     // name, so we register it ourselves, with the x86 flags.
