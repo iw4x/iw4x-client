@@ -590,25 +590,22 @@ namespace Steam
     Companion::UnixExecutablePath.clear();
   }
 
-  // Load Companion into the Steam client. The Steam client is 64-bit and
-  // only a 64-bit process can do this, so we run the module's attach entry
-  // point in the 64-bit rundll32.exe, which reports the outcome as its exit
-  // code.
+  // Load Companion into the Steam client. The module's attach entry point
+  // exits its process with the outcome as the exit code, so we run it in
+  // rundll32.exe. This must be the 64-bit rundll32.exe since the module is
+  // 64-bit, the same as the Steam client.
   //
   void Companion::Attach(DWORD steamPid)
   {
-    BOOL wow64 = FALSE;
-    if (!IsWow64Process(GetCurrentProcess(), &wow64) || !wow64) return;
-
-    // Find the 64-bit rundll32.exe. In a 32-bit process System32 is
-    // redirected to SysWOW64 and Sysnative is the alias under which the
-    // 64-bit System32 stays visible.
+    // Find the 64-bit rundll32.exe. We are a 64-bit process, so Windows
+    // doesn't redirect System32. Note that the Sysnative alias only exists
+    // in 32-bit processes.
     //
-    wchar_t windows[MAX_PATH]{};
-    const auto length = GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
-    if (!length || length >= ARRAYSIZE(windows)) return;
+    wchar_t system[MAX_PATH]{};
+    const auto length = GetSystemDirectoryW(system, ARRAYSIZE(system));
+    if (!length || length >= ARRAYSIZE(system)) return;
 
-    const auto rundll = std::filesystem::path(windows) / L"Sysnative" / L"rundll32.exe";
+    const auto rundll = std::filesystem::path(system) / L"rundll32.exe";
 
     // Find Companion's module, which is installed next to iw4x.dll.
     //
