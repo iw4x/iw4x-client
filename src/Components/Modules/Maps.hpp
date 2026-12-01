@@ -29,11 +29,11 @@ namespace Components
         Maps::ForceRefreshArenas();
       }
 
-      ~UserMapContainer()
-      {
-        this->freeIwd();
-        this->clear();
-      }
+      // Note that there is no destructor that frees the iwd. Our user map is
+      // static and so is destroyed after IW4's C runtime has shut down, when
+      // we can no longer call IW4. So call freeIwd() and clear() explicitly
+      // when unloading a map.
+      //
 
       unsigned int getHash() { return this->hash; }
       std::string getName() { return this->mapname; }

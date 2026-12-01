@@ -522,6 +522,12 @@ namespace Components
       }
 
       Maps::UserMap = Maps::UserMapContainer(mapname);
+
+      // Note that the constructor also refreshes the arenas, but UserMap isn't
+      // set at that point and LoadArenaFileStub() doesn't see the new map.
+      //
+      Maps::ForceRefreshArenas();
+
       Maps::UserMap.loadIwd();
     }
     else
