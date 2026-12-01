@@ -16,7 +16,12 @@ namespace Components
 
   Pipe::~Pipe()
   {
-    this->destroy();
+    // Note that our pipes are static and so are destroyed after IW4's C
+    // runtime has shut down. If the console log isn't open by then (say,
+    // after an early fatal error), then printing opens it, which crashes in
+    // IW4's fopen().
+    //
+    this->destroy(true);
   }
 
   bool Pipe::connect(const std::string& name)
@@ -101,7 +106,7 @@ namespace Components
     return (WriteFile(this->pipe, &_packet, sizeof(_packet), &cbBytes, nullptr) || GetLastError() == ERROR_IO_PENDING);
   }
 
-  void Pipe::destroy()
+  void Pipe::destroy(const bool quiet)
   {
     if (this->pipe && INVALID_HANDLE_VALUE != this->pipe)
     {
@@ -110,7 +115,8 @@ namespace Components
       if (this->type == IPCTYPE_SERVER) DisconnectNamedPipe(this->pipe);
 
       CloseHandle(this->pipe);
-      Logger::Print("Disconnected from the pipe.\n");
+
+      if (!quiet) Logger::Print("Disconnected from the pipe.\n");
     }
 
     this->pipe = nullptr;
@@ -118,11 +124,11 @@ namespace Components
 
     if (this->thread.joinable())
     {
-      Logger::Print("Terminating pipe thread...\n");
+      if (!quiet) Logger::Print("Terminating pipe thread...\n");
 
       this->thread.join();
 
-      Logger::Print("Pipe thread terminated.\n");
+      if (!quiet) Logger::Print("Pipe thread terminated.\n");
     }
   }
 

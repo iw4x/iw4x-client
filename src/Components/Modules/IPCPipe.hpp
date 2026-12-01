@@ -38,7 +38,10 @@ namespace Components
     void setCallback(const std::string& command, Utils::Slot<PacketCallback> callback);
     void onConnect(Callback callback);
 
-    void destroy();
+    // Close the pipe and wait for its thread. If quiet is true, then don't
+    // print anything.
+    //
+    void destroy(bool quiet = false);
 
   private:
     Utils::Slot<void()> connectCallback;
