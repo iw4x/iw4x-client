@@ -1,5 +1,6 @@
 #include "FileSystem.hpp"
 #include "Maps.hpp"
+#include "Sound.hpp"
 
 namespace Components
 {
@@ -417,6 +418,7 @@ namespace Components
     Maps::GetUserMap()->freeIwd();
     Utils::Hook::Call<void(int, int)>(0x1402764D0)(localClientNum, checksumFeed); // FS_Restart
     Maps::GetUserMap()->reloadIwd();
+    Sound::ClearStreamCache();
   }
 
   // Restart the file system if it needs one, returning true if it did.

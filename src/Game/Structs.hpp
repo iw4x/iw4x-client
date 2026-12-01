@@ -2930,6 +2930,31 @@ namespace Game
   static_assert(offsetof(StreamHeader, seekCount) == 0x68);
   static_assert(offsetof(StreamHeader, seekTable) == 0x70);
 
+  // A block in the stream cache. The name is empty if the block is not in
+  // use as a cache entry and NULL until IW4 initializes the cache.
+  //
+  struct StreamBlock
+  {
+    const char* name;
+    std::uint8_t pad08[48];
+  };
+
+  static_assert(sizeof(StreamBlock) == 0x38);
+
+  // A sound stream. If reopen is not 0, then the stream thread discards the
+  // read that is in progress, if any, and reopens the file before the next
+  // one.
+  //
+  struct SoundStream
+  {
+    std::uint8_t pad00[104];
+    std::int32_t reopen;
+    std::uint8_t pad6C[6724];
+  };
+
+  static_assert(sizeof(SoundStream) == 0x1AB0);
+  static_assert(offsetof(SoundStream, reopen) == 0x68);
+
   struct Poly
   {
     float(*pts)[3];

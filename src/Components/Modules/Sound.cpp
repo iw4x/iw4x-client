@@ -1,5 +1,7 @@
 #include "Sound.hpp"
 
+#include "Game/Engine/ScopedCriticalSection.hpp"
+
 namespace Components
 {
   namespace
@@ -13,6 +15,16 @@ namespace Components
 
     const auto SND_ParseStreamHeader =
       reinterpret_cast<bool (*) (void*, const std::uint8_t*, std::uint32_t)> (0x1402BAF40);
+
+    const std::span SoundStreams (reinterpret_cast<Game::SoundStream*> (0x148BCD738), 12);
+    const std::span StreamBlocks (reinterpret_cast<Game::StreamBlock*> (0x1466636D0), 512);
+
+    // Remove the block from the lookup table and clear its name. Note that
+    // this is safe to do while the block is still being played, in which case
+    // IW4 will reuse it after the release.
+    //
+    const auto RemoveStreamBlock =
+      reinterpret_cast<void (*) (Game::StreamBlock*)> (0x14027E3E0);
 
     // The MPEG sample rates by version (2.5, reserved, 2, then 1) and index.
     //
@@ -267,6 +279,39 @@ namespace Components
       h->format = StreamFormatMp3;
 
       return true;
+    }
+  }
+
+  void Sound::
+  ClearStreamCache ()
+  {
+    // IW4 looks up a stream's blocks by the sound name and the file offset.
+    // If the block is already cached, then IW4 keeps it and discards the data
+    // that it has just read.
+    //
+    // Consider this scenario: the menu music is playing and we load a mod
+    // that replaces it. IW4 reads the header from the mod's file but still
+    // finds the first few blocks from the old one. So what we need is to
+    // remove all the blocks, and we do it under the same lock that IW4 holds
+    // during the lookup.
+    //
+    // Note that the stream thread releases this lock while it reads the file.
+    // So if a read is already in progress, then removing the blocks is not
+    // enough since the thread could add an old one after we are done. To
+    // prevent this, we also make it reopen the files, which is what IW4 does
+    // when it starts a stream. The thread checks for this once it has the
+    // lock again and, if that's the case, discards the read.
+    //
+    Game::Engine::ScopedCriticalSection _ (Game::CRITSECT_STREAMED_SOUND,
+                                           Game::Engine::SCOPED_CRITSECT_NORMAL);
+
+    for (auto& s: SoundStreams)
+      s.reopen = 1;
+
+    for (auto& b: StreamBlocks)
+    {
+      if (b.name != nullptr && *b.name != '\0')
+        RemoveStreamBlock (&b);
     }
   }
 
