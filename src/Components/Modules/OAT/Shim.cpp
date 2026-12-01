@@ -553,7 +553,12 @@ namespace Components::OAT
         data->pop_back();
       }
 
-      if (!data->empty() && data->back() == '\\')
+      // Note, however, that if the last value is empty, then its separator is
+      // also the last character and we have to keep it. Since there is a
+      // separator before each key and before each value, the last one is only
+      // stray if their number is odd.
+      //
+      if (!data->empty() && data->back() == '\\' && std::ranges::count(*data, '\\') % 2 != 0)
       {
         data->pop_back();
       }
