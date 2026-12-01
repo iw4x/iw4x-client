@@ -264,6 +264,41 @@ namespace Components
     return Utils::Hook::Call<Game::XAssetEntry*(Game::XAssetType, const char*)>(0x14012CFE0)(type, name);
   }
 
+  int AssetHandler::DB_IsXAssetDefault_Hk(Game::XAssetType type, const char* name)
+  {
+    // DB_FindXAssetHeader() normally adds a default entry for a missing asset,
+    // and so if a caller finds the asset first, then there is always an entry
+    // to check. But if we load a string table from a file, then our hook
+    // returns this table and nothing adds an entry. And tableLookup() in
+    // scripts fails if we return true for such a table, so let's check for it
+    // before we look for an entry.
+    //
+    // Note that we also return localized strings and structured data this
+    // way, but IW4 only seems to call this function for other asset types.
+    //
+    if (type == Game::ASSET_TYPE_STRINGTABLE && !AssetHandler::HasThreadBypass())
+    {
+      if (AssetHandler::FindAsset(type, name).data)
+      {
+        return FALSE;
+      }
+    }
+
+    // If there is no entry, then IW4 returns with this lock still held and
+    // the next write lock waits forever. The x86 version has the same bug.
+    // While we could patch just that return, we have to replace the function
+    // for string tables anyway, and so we also unlock here.
+    //
+    Game::Sys_LockRead(Game::db_hashCritSect);
+
+    const auto* entry = Game::DB_FindXAssetEntry(type, name);
+    const auto isDefault = !entry || entry->zoneIndex == 0;
+
+    Game::Sys_UnlockRead(Game::db_hashCritSect);
+
+    return isDefault;
+  }
+
   void AssetHandler::ReallocateEntryPool()
   {
     AssertSize(Game::XAssetEntry, 0x18);
@@ -357,6 +392,8 @@ namespace Components
     // that no zone has brought yet, which is what we want to hear about.
     //
     Utils::Hook(0x14012E7DA, AssetHandler::DB_CreateDefaultEntry_Hk, HOOK_CALL).install()->quick();
+
+    Utils::Hook(0x14012E160, AssetHandler::DB_IsXAssetDefault_Hk, HOOK_JUMP).install()->quick();
 
     // Note that on x86 we also hook the game's error about a missing asset to
     // keep it quiet for technique sets on a dedicated server. x64 doesn't seem

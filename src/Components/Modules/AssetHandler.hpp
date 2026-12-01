@@ -51,6 +51,7 @@ namespace Components
     static Game::XAssetHeader DB_FindXAssetHeader_Hk(Game::XAssetType type, const char* name);
     static Game::XAssetEntry* DB_AddXAsset_Hk(Game::XAssetType type, Game::XAssetHeader* header);
     static Game::XAssetEntry* DB_CreateDefaultEntry_Hk(Game::XAssetType type, const char* name);
+    static int DB_IsXAssetDefault_Hk(Game::XAssetType type, const char* name);
 
     static Game::XAssetHeader FindAsset(Game::XAssetType type, const char* filename);
     static bool IsAssetEligible(Game::XAssetType type, Game::XAssetHeader* asset);
