@@ -169,7 +169,13 @@ namespace Components
     {
       FileSystem::File f(file);
 
-      if (!f.exists())
+      // Note that for an empty file File::exists() returns false. A menu may
+      // still include such a file, which IW4's preprocessor accepts on x86
+      // since it only checks that it could open the file. For example, a mod
+      // may replace logo.inc with an empty file. So we check if we can open
+      // it before we decide that it's missing.
+      //
+      if (!f.exists() && !FileSystem::FileReader(file).exists())
       {
         return std::nullopt;
       }
