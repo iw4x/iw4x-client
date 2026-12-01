@@ -82,11 +82,11 @@ namespace Components
       }
     };
 
-    void
     // Point the references at the arrays that now hold their targets. Some of
     // them reach their target from the next instruction, the others from the
     // image base, which the game keeps in a register.
     //
+    void
     Retarget(std::initializer_list<const Array*> arrays,
              std::initializer_list<Reference> next,
              std::initializer_list<Reference> base)
@@ -115,10 +115,10 @@ namespace Components
       }
     }
 
-    void
     // Replace the 16-bit slot of an unwind code, which holds an offset or a
     // size scaled down by 8.
     //
+    void
     ReplaceUnwindSlot(uintptr_t place, [[maybe_unused]] uint32_t from, uint32_t to)
     {
       assert(from % 8 == 0 && to % 8 == 0 && to / 8 <= 0xFFFF);

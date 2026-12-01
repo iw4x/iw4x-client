@@ -164,11 +164,11 @@ namespace Components
       return f.length > 4;
     }
 
-    bool
     // Find the first frame past any ID3 tag. We only take a frame if the next
     // one agrees with it, since a frame sync can just as well turn up in other
     // data.
     //
+    bool
     FindFirstFrame (const std::uint8_t* data, std::uint32_t size, Mp3Frame& f)
     {
       std::uint32_t start (0);
@@ -194,12 +194,12 @@ namespace Components
       return false;
     }
 
-    std::int64_t
     // Count the samples from the Xing or VBRI header if the encoder wrote one,
     // and otherwise estimate them from the length at the first frame's
     // bitrate (which is exact for a constant bitrate and close enough for
     // anything else, we hope).
     //
+    std::int64_t
     CountSamples (const std::uint8_t* data, std::uint32_t size, const Mp3Frame& f, std::int64_t length)
     {
       const int side (f.channels == 1 ? (f.mpeg1 ? 17 : 9) : (f.mpeg1 ? 32 : 17));
@@ -222,7 +222,6 @@ namespace Components
       return bytes * 8 * f.rate / f.bitrate;
     }
 
-    void
     // Print the error that x86 prints when it can't play a streamed sound,
     // which x64 doesn't have. The stream starts with the name of its sound.
     //
@@ -231,16 +230,17 @@ namespace Components
     // itself and closes a stream whose header it couldn't read, so neither
     // seems to apply.
     //
+    void
     PrintAliasError (const char* name)
     {
       Logger::PrintError (Game::CON_CHANNEL_SOUND, "Couldn't play alias '{}' - no MP3 frame we can read\n", name);
     }
 
-    bool
     // Fill in the header the way the game does for an MP3 with its own header,
     // having read the magic (readPosition 8). We compute the average bytes
     // the same way as the game does, too.
     //
+    bool
     FillMp3Header (Game::StreamHeader* h, const std::uint8_t* data, std::uint32_t size, std::int64_t length)
     {
       Mp3Frame f;
