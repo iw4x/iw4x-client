@@ -9,6 +9,66 @@ namespace Components::GSC
 {
   constexpr auto offset = 511;
 
+  namespace
+  {
+    // Script memory, which holds script strings among other things, is an
+    // array of slots. There is a bit for each slot, starting from the most
+    // significant bit in each word, and the bit is set if the slot is free.
+    //
+    constexpr size_t mt_slot_size (12);
+    constexpr size_t mt_slots (0x10000);
+
+    using mt_bitmap = std::array<uint32_t, mt_slots / 32>;
+
+    struct mt_usage
+    {
+      size_t free;    // Number of free slots.
+      size_t largest; // Number of slots in the largest free block.
+    };
+
+    // Return how many slots IW4 allocates for size bytes.
+    //
+    constexpr size_t
+    mt_block (size_t size)
+    {
+      return std::bit_ceil (
+        std::max<size_t> ((size + mt_slot_size - 1) / mt_slot_size, 1));
+    }
+
+    // Note that the number of slots in a block is a power of two and that
+    // IW4 only places a block at a multiple of this number. So the longest
+    // run of free slots can be larger than the largest block that IW4 can
+    // allocate.
+    //
+    mt_usage
+    mt_measure (const mt_bitmap& m)
+    {
+      // Start with single slots and keep merging pairs of free blocks.
+      //
+      std::vector<bool> bs (mt_slots);
+
+      for (size_t i (0); i != mt_slots; ++i)
+        bs[i] = (m[i / 32] & (0x80000000u >> (i % 32))) != 0;
+
+      mt_usage r {static_cast<size_t> (std::ranges::count (bs, true)), 0};
+
+      for (size_t n (1); std::ranges::find (bs, true) != bs.end (); n *= 2)
+      {
+        r.largest = n;
+
+        if (bs.size () == 1)
+          break;
+
+        for (size_t i (0); i != bs.size () / 2; ++i)
+          bs[i] = bs[2 * i] && bs[2 * i + 1];
+
+        bs.resize (bs.size () / 2);
+      }
+
+      return r;
+    }
+  }
+
   Game::game_hudelem_s* ScriptPatches::HECmd_GetHudElem(Game::scr_entref_t entref)
   {
     if (entref.classnum != 1)
@@ -137,6 +197,71 @@ namespace Components::GSC
                    (*Game::fs_gameDirVar)->current.string));
   }
 
+  // Fail because there is no free block for size bytes of script memory.
+  //
+  // IW4's error doesn't say why there is no free block (and on the server
+  // thread it doesn't even include the size). For example, script memory may
+  // have enough free slots but be too fragmented for this block. So we add
+  // this information to the error.
+  //
+  // Note that Sentry groups these errors by message. So we only include
+  // numbers there (which it ignores when grouping) and leave the rest in the
+  // console and breadcrumbs.
+  //
+  // Note also that the other thread can still allocate and free while we copy
+  // the bitmap, so the numbers are approximate. The same goes for the frames:
+  // if we are not on the server thread, then they may not be ours.
+  //
+  // Return true if we are on the server thread, the same as the call that we
+  // replace. Normally the error doesn't return. But if it does, then IW4 uses
+  // this result to raise the original error.
+  //
+  bool ScriptPatches::MT_AllocIndex_Failed (const int size)
+  {
+    const auto* words (reinterpret_cast<const volatile uint32_t*> (0x141EED480));
+
+    mt_bitmap m;
+    for (size_t i (0); i != m.size (); ++i)
+      m[i] = words[i];
+
+    const mt_usage u (mt_measure (m));
+    const bool server (Game::Sys_IsServerThread ());
+
+    const auto usage (
+      std::format ("{} bytes need a block of {} slots, {} of {} slots are "
+                   "free, largest free block is {} slots",
+                   size,
+                   mt_block (static_cast<size_t> (size)),
+                   u.free,
+                   mt_slots,
+                   u.largest));
+
+    const auto details (
+      std::format ("script memory: {} ({} thread, frames {}: {}; "
+                   "fs_game '{}')",
+                   usage,
+                   server ? "server" : "other",
+                   Game::scrVmPub->function_count,
+                   Game::scrVmPub->function_count > 0
+                   ? DescribeFrames ()
+                   : std::string ("none"),
+                   (*Game::fs_gameDirVar)->current.string));
+
+    Sentry::Leave (::Sentry::trail::error, SENTRY_LEVEL_FATAL, details);
+    Logger::PrintError (Game::CON_CHANNEL_ERROR, "{}\n", details);
+
+    if (server)
+      Game::Sys_Error ("failed memory allocation for script usage (%s)",
+                       usage.c_str ());
+    else
+      Game::Com_Error (Game::ERR_DROP,
+                       "\x15" "MT_AllocIndex: failed memory allocation for "
+                       "script usage (%s)",
+                       usage.c_str ());
+
+    return server;
+  }
+
   ScriptPatches::ScriptPatches()
   {
     // Give the script compiler more room. Scr_BeginLoadScripts() makes it a
@@ -160,6 +285,12 @@ namespace Components::GSC
     //
     Utils::Hook (0x1402233A0, ScriptPatches_RemoveRefToObject_Stub, HOOK_JUMP).install ()->quick ();
 
+    // Add script memory usage to the error if there is no free block (see
+    // MT_AllocIndex_Failed()). Note that IW4 only makes this call once the
+    // allocation has failed, so the hook costs nothing otherwise.
+    //
+    Utils::Hook (0x14021C70E, ScriptPatches_MT_AllocIndex_Stub, HOOK_CALL).install ()->quick (); // MT_AllocIndex: Sys_IsServerThread().
+
     // Correct builtin function pointer
     Utils::Hook::Set<Game::BuiltinFunction>(0x1404213E8, Scr_TableLookupIStringByRow_Hk);
 
@@ -179,4 +310,9 @@ namespace Components::GSC
 void ScriptPatches_RemoveRefToObject_Bad(unsigned int id, uintptr_t caller)
 {
   Components::GSC::ScriptPatches::RemoveRefToObject_Bad(id, caller);
+}
+
+bool ScriptPatches_MT_AllocIndex_Failed(int size)
+{
+  return Components::GSC::ScriptPatches::MT_AllocIndex_Failed(size);
 }

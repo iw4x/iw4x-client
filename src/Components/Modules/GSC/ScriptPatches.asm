@@ -1,6 +1,7 @@
 option casemap:none
 
 EXTERN ScriptPatches_RemoveRefToObject_Bad:PROC
+EXTERN ScriptPatches_MT_AllocIndex_Failed:PROC
 
 .code
 
@@ -23,5 +24,10 @@ bad:
   add         rsp, 28h
   ret
 ScriptPatches_RemoveRefToObject_Stub ENDP
+
+ScriptPatches_MT_AllocIndex_Stub PROC
+  mov         ecx, r13d
+  jmp         ScriptPatches_MT_AllocIndex_Failed
+ScriptPatches_MT_AllocIndex_Stub ENDP
 
 END
