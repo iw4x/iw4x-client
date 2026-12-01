@@ -1,5 +1,16 @@
 #pragma once
 
+extern "C"
+{
+  void Menus_CompareNameStub();
+  void Menus_CompareNameForAllPlayersStub();
+
+  // Return 0 if this is the name that Menus_FindByName() finds in this
+  // context. The stubs replace I_stricmp() calls with this function.
+  //
+  int Menus_CompareName(const char* menuName, const char* name, Game::UiContext* context);
+}
+
 namespace Components
 {
   // Note that x64 has neither the precompiler nor the menu parser that we
@@ -53,6 +64,11 @@ namespace Components
     static bool UIInitialized;
 
     static Utils::Memory::Allocator Allocator;
+
+    // Find the menu with exactly this name. If there is no such menu, then
+    // find the first one whose name only differs in case.
+    //
+    static Game::menuDef_t* Menus_FindByName_Hk(Game::UiContext* context, const char* name);
 
     static bool MenuAlreadyExists(const std::string& name);
 

@@ -227,6 +227,38 @@ namespace Components
     return menus;
   }
 
+  Game::menuDef_t* Menus::Menus_FindByName_Hk(Game::UiContext* context, const char* name)
+  {
+    // IW4 ignores case when it compares the names and returns the first
+    // match. Since we add a mod's new menus after the stock ones, a stock menu
+    // hides any such menu whose name only differs in case. For example, a mod
+    // that opens its KILLSTREAK menu gets IW4's killstreak splash.
+    //
+    // Could we replace the stock menu with the mod's? Probably not a good
+    // idea since IW4 also finds this splash by name when a player earns a
+    // killstreak (see splashTable.csv) and would then open the mod's menu. So
+    // what we do is keep both menus and look for the exact name first.
+    //
+    Game::menuDef_t* result = nullptr;
+
+    for (int i = 0; i < context->menuCount; ++i)
+    {
+      auto* menu = context->Menus[i];
+
+      if (std::strcmp(menu->window.name, name) == 0)
+      {
+        return menu;
+      }
+
+      if (!result && _stricmp(menu->window.name, name) == 0)
+      {
+        result = menu;
+      }
+    }
+
+    return result;
+  }
+
   bool Menus::MenuAlreadyExists(const std::string& name)
   {
     for (size_t i = 0; i < ARRAYSIZE(GameUiContexts); i++)
@@ -903,6 +935,30 @@ namespace Components
     Utils::Hook::Replace32(0x14027D854, 5, 0xA00000, 0x4000000); // Com_InitHunkMemory, 64 MiB
     Utils::Hook::Replace32(0x14027D859, 11, 0xA00000, 0x4000000);
 
+    Utils::Hook(0x140265850, Menus_FindByName_Hk, HOOK_JUMP).install()->quick();
+
+    // x64 also inlines Menus_FindByName() into some menu commands, and so we
+    // hook each name comparison. Note that a few other functions inline it as
+    // well, but we leave them alone since they only look for stock menus.
+    //
+    for (const auto place :
+    {
+      0x14025AE7B, // showMenu
+      0x14025AF2B, // hideMenu
+      0x14025AFDB, // open
+      0x14025B8CB, // close
+      0x14025B9AB, // escape
+      0x14025BB2B, // ingameopen
+      0x14025BBDB  // ingameclose
+    })
+    {
+      Utils::Hook(place, Menus_CompareNameStub, HOOK_CALL).install()->quick();
+    }
+
+    // closeForAllPlayers
+    //
+    Utils::Hook(0x14025BA6B, Menus_CompareNameForAllPlayersStub, HOOK_CALL).install()->quick();
+
     // Don't open connect menu twice - it gets stuck!
     Utils::Hook::Nop(0x14026AC4B, 5);
 
@@ -958,5 +1014,24 @@ namespace Components
     Add("ui_mp/stats_unlock.menu");
     Add("ui_mp/stats_mod_warning.menu");
     Add("ui_mp/theater_menu.menu");
+  }
+}
+
+extern "C"
+{
+  int Menus_CompareName(const char* menuName, const char* name, Game::UiContext* context)
+  {
+    if (_stricmp(menuName, name) != 0)
+    {
+      return 1;
+    }
+
+    // This name matches if we ignore case, but there could be a better match
+    // further down the list. So see which menu we would find and check if it
+    // has this very name string.
+    //
+    const auto* menu = Game::Menus_FindByName(context, name);
+
+    return !menu || menu->window.name != menuName;
   }
 }
