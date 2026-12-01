@@ -750,11 +750,13 @@ namespace Components
     }
   }
 
-  void ServerList::LoadServerCache()
+  std::vector<ServerList::ServerInfo> ServerList::LoadServerCache()
   {
+    std::vector<ServerInfo> r;
+
     std::string cache (Utils::IO::ReadFile (ServerCacheFile));
     if (cache.empty ())
-      return;
+      return r;
 
     nlohmann::json root;
     try
@@ -770,7 +772,7 @@ namespace Components
       // Treat malformed cache data as non-fatal. The cache is simply ignored
       // and a fresh list will be constructed via the normal discovery path.
       //
-      return;
+      return r;
     }
 
     if (!root.is_object () ||
@@ -781,14 +783,10 @@ namespace Components
 
       // non-fatal. (see above)
       //
-      return;
+      return r;
     }
 
     const auto& servers = root["servers"];
-
-    // Always load cache into OnlineList, not the current view's list
-    //
-    auto* list = &OnlineList;
 
     Logger::Print ("loading {} cached servers...\n", servers.size ());
 
@@ -824,8 +822,7 @@ namespace Components
         std::hash<ServerInfo> h;
         s.hash = h (s);
 
-        if (!IsServerDuplicate (list, s))
-          list->push_back (s);
+        r.push_back (std::move (s));
       }
       catch (const std::exception& e)
       {
@@ -835,12 +832,24 @@ namespace Components
       }
     }
 
+    return r;
+  }
+
+  void ServerList::InsertCachedServers(const std::vector<ServerInfo>& servers)
+  {
+    // Always load cache into OnlineList, not the current view's list
+    //
+    auto* list = &OnlineList;
+
+    for (const ServerInfo& s : servers)
+    {
+      if (!IsServerDuplicate (list, s))
+        list->push_back (s);
+    }
+
     // Recompute visibility after population.
     //
-    Scheduler::Once([]()
-    {
-      RefreshVisibleListInternal(UIScript::Token(), nullptr);
-    }, Scheduler::Pipeline::CLIENT);
+    RefreshVisibleListInternal(UIScript::Token(), nullptr);
 
     Logger::Print ("loaded {} servers from cache\n", list->size ());
   }
@@ -1688,9 +1697,14 @@ namespace Components
 
         std::jthread([]()
         {
-          LoadServerCache();
-          Scheduler::Once([]()
+          // Insert the servers on the main thread since it may be drawing the
+          // list, in which case growing OnlineList here would free the entry
+          // that it is reading.
+          //
+          Scheduler::Once([servers = LoadServerCache()]()
           {
+            InsertCachedServers(servers);
+
             {
               std::lock_guard _(RefreshContainer.mutex);
               RefreshContainer.loadingCache = false;

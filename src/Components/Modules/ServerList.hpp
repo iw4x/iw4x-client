@@ -154,7 +154,18 @@ namespace Components
     static bool IsHostnameFiltered(const std::string& hostname);
     static bool MatchesFilter(const std::string& hostname);
 
-    static void LoadServerCache();
+    // Return the servers saved in the on-disk cache. Note that this function
+    // is called from a separate thread and so must not touch the lists, which
+    // we only use on the main thread. See InsertCachedServers() for the other
+    // half.
+    //
+    static std::vector<ServerInfo> LoadServerCache();
+
+    // Add the cached servers that are not yet in OnlineList and rebuild the
+    // visible list. Must be called on the main thread.
+    //
+    static void InsertCachedServers(const std::vector<ServerInfo>& servers);
+
     static void SaveServerCache();
     static void RemoveDeadServers();
     static void HeartbeatServers();
