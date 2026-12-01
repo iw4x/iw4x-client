@@ -169,6 +169,22 @@ namespace Components
 
     static void IwdFreeStub(Game::iwd_t* iwd);
 
+    static Game::iwd_t* (*FS_IsShippedIWD_Original) (const char* path, const char* name);
+
+    // Load an iwd and fail if IW4 could not read all its entries.
+    //
+    // IW4 takes the number of files from zip's end record and then reads
+    // their entries one by one. If it cannot read one (most likely because
+    // the iwd is damaged), then it stops there but still returns the iwd with
+    // the original count. The names of remaining files are left NULL, and
+    // IW4 crashes once it lists files, which can be long after the load.
+    //
+    // We could return NULL instead, in which case IW4 skips the iwd. But then
+    // its files would be missing with nothing to tell the player why, so
+    // let's fail and name the iwd.
+    //
+    static Game::iwd_t* FS_IsShippedIWD_Hk (const char* path, const char* name);
+
     static FILE* FS_FileOpenReadText_Hk(const char* file);
 
     static int (*FS_FOpenFileReadForThread_Original) (const char* filename, Game::fileHandle_t* file, int thread);

@@ -12,6 +12,7 @@ namespace Components
   Utils::Memory::Allocator FileSystem::MemAllocator;
 
   int (*FileSystem::FS_FOpenFileReadForThread_Original)(const char* filename, Game::fileHandle_t* file, int thread);
+  Game::iwd_t* (*FileSystem::FS_IsShippedIWD_Original) (const char* path, const char* name);
 
   void FileSystem::File::read(Game::FsThread thread)
   {
@@ -481,6 +482,31 @@ namespace Components
     Utils::Hook::Call<void(void*)>(0x14027DD10)(iwd); // free
   }
 
+  Game::iwd_t* FileSystem::
+  FS_IsShippedIWD_Hk (const char* path, const char* name)
+  {
+    AssertOffset (Game::iwd_t, numfiles, 0x314);
+    AssertOffset (Game::iwd_t, buildBuffer, 0x328);
+
+    Game::iwd_t* r (FS_IsShippedIWD_Original (path, name));
+
+    // Note that IW4 zeroes the entries and then fills them in order, so it is
+    // enough to check the last one.
+    //
+    if (r != nullptr &&
+        r->numfiles > 0 &&
+        r->buildBuffer[r->numfiles - 1].name == nullptr)
+    {
+      Logger::Error (Game::ERR_FATAL,
+                     "Unable to read all files in {}.\n\n"
+                     "The file is probably damaged. Repair or reinstall it "
+                     "and try again.",
+                     name);
+    }
+
+    return r;
+  }
+
   const char* FileSystem::Sys_DefaultInstallPath_Hk()
   {
     static auto current_path = std::filesystem::current_path().string();
@@ -840,6 +866,11 @@ namespace Components
     //
     Utils::Hook(0x140276ABC, IwdFreeStub, HOOK_CALL).install()->quick(); // FS_Shutdown
     Utils::Hook(0x14027656C, IwdFreeStub, HOOK_CALL).install()->quick(); // FS_Restart
+
+    // Fail on iwds that IW4 could not read in full (see
+    // FS_IsShippedIWD_Hk()).
+    //
+    FS_IsShippedIWD_Original = Utils::Hook::Detour (0x140275AF0, 5, &FS_IsShippedIWD_Hk);
 
     // Set the working dir based on info from the Xlabs launcher
     Utils::Hook(0x14028C750, Sys_DefaultInstallPath_Hk, HOOK_JUMP).install()->quick();
