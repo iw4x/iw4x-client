@@ -37,17 +37,16 @@ namespace Components
       return ((p[6] & 0x7F) << 21 | (p[7] & 0x7F) << 14 | (p[8] & 0x7F) << 7 | (p[9] & 0x7F)) + 10;
     }
 
+    // Return true if IW4 cannot parse the stream's header.
+    //
+    // IW4 takes a stream that isn't a RIFF file for an MP3 that starts with
+    // IW4's header, unless it has an ID3v2.3 tag, which carries the sample
+    // count. In both cases it then divides by the length in milliseconds that
+    // it computes from this count. A plain MP3 may well end up with a zero
+    // length, which IW4 never checks.
+    //
     bool
-    // Return true if the game would divide by zero over the stream.
-    //
-    // The game takes a stream that isn't a RIFF file for an MP3 with a header
-    // of its own, or with an ID3v2.3 tag that carries the sample count. Either
-    // way it then divides by the length in milliseconds that it computes from
-    // that count. A plain MP3 has neither, which gives a length of zero. Why
-    // it never checks for that we can only guess, presumably because the
-    // game only ever streams its own files.
-    //
-    WouldDivideByZero (const std::uint8_t* data, std::uint32_t size)
+    IsUnsupported (const std::uint8_t* data, std::uint32_t size)
     {
       constexpr std::uint32_t riff (0x46464952);
       constexpr std::uint32_t id3v23 (0x03334449);
@@ -60,6 +59,15 @@ namespace Components
 
       if (magic == riff)
         return false;
+
+      // IW4 doesn't recognize any other ID3 version and reads the tag as the
+      // first frame. For example, for ID3v2.4 this gives us 11025Hz, and so a
+      // 48000Hz MP3 plays more than four times slower. Note that the sample
+      // count also comes from unrelated data, and so it's normally not zero
+      // and the check below doesn't help.
+      //
+      if (std::memcmp (data, "ID3", 3) == 0 && magic != id3v23)
+        return true;
 
       std::uint32_t offset (0);
       auto samples (static_cast<std::int32_t> (ReadBigEndian32 (data + 24)) -
@@ -269,9 +277,10 @@ namespace Components
     //
     // On x86 the streams go through Miles, which reads plain MP3s just fine.
     // x64 reads the header with SND_ParseStreamHeader() instead, which only
-    // knows the game's own MP3s and divides by zero on a plain one. And our
-    // sounds are plain MP3s, which is also what an x86 server may have us
-    // download, so this isn't some corner case.
+    // knows IW4's MP3s. It may divide by zero on a plain one and gets the
+    // sample rate wrong if there is an ID3v2.4 tag. And our sounds are plain
+    // MP3s, which is also what an x86 server may have us download, so this
+    // isn't some corner case.
     //
     // We replace the call in the stream thread's open, which passes the
     // header along with the stream's first data and its size. The stub adds
@@ -299,7 +308,7 @@ Sound_ParseStreamHeader (void* header, const std::uint8_t* data, std::uint32_t s
 {
   using namespace Components;
 
-  if (!WouldDivideByZero (data, size))
+  if (!IsUnsupported (data, size))
     return SND_ParseStreamHeader (header, data, size);
 
   std::int32_t length;
