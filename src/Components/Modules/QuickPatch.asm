@@ -1,4 +1,5 @@
 EXTERN QuickPatch_SetAspectRatio:PROC
+EXTERN QuickPatch_SetAutoAspectRatio:PROC
 EXTERN QuickPatch_CL_KeyEvent_OnEscape:PROC
 
 .data
@@ -36,6 +37,43 @@ custom:
   mov         rax, 140031F42h
   jmp         rax
 QuickPatch_SetAspectRatio_Stub ENDP
+
+; eax is "auto"'s n = round(16 * height / width). Below 9 goes to
+; QuickPatch::SetAutoAspectRatio, whose result the game expects in dl;
+; 9, 10 and 11 and up go on to stock's 16:9, 16:10 and 4:3.
+QuickPatch_SetAutoAspectRatio_Stub PROC FRAME
+  cmp         eax, 9
+  jl          wider
+
+  cmp         eax, 10
+  je          wide_16_10
+  jg          standard
+
+  mov         rax, 140031F1Ch
+  jmp         rax
+
+wide_16_10:
+  mov         rax, 140031F06h
+  jmp         rax
+
+standard:
+  mov         rax, 140031F30h
+  jmp         rax
+
+wider:
+  push        qword ptr [QuickPatch_SetAspectRatio_Return]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
+
+  call        QuickPatch_SetAutoAspectRatio
+  add         rsp, 30h
+
+  mov         dl, al
+
+  mov         rax, 140031F42h
+  jmp         rax
+QuickPatch_SetAutoAspectRatio_Stub ENDP
 
 QuickPatch_CL_KeyEvent_ConsoleEscape_Stub PROC FRAME
   test        dl, 1
