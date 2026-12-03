@@ -3,12 +3,14 @@
 extern "C"
 {
   void QuickPatch_SetAspectRatio_Stub();
+  void QuickPatch_SetAutoAspectRatio_Stub();
   void QuickPatch_CL_KeyEvent_ConsoleEscape_Stub();
   void QuickPatch_VehicleFx_PlayerIndexCheck_Stub();
   void QuickPatch_VehicleCl_SetPlayerIndex_UpdateEntity_Stub();
   void QuickPatch_VehicleCl_SetPlayerIndex_ResetEntity_Stub();
 
   void QuickPatch_SetAspectRatio();
+  bool QuickPatch_SetAutoAspectRatio();
   void QuickPatch_CL_KeyEvent_OnEscape();
 }
 
@@ -23,6 +25,7 @@ namespace Components
 
   private:
     friend void (::QuickPatch_SetAspectRatio)();
+    friend bool (::QuickPatch_SetAutoAspectRatio)();
     friend void (::QuickPatch_CL_KeyEvent_OnEscape)();
 
     static Game::dvar_t* g_antilag;
@@ -34,6 +37,7 @@ namespace Components
     static Dvar::Var r_customAspectRatio;
     static Game::dvar_t* Dvar_RegisterAspectRatioDvar(const char* dvarName, const char** valueList, int defaultIndex, unsigned __int16 flags, const char* description);
     static void SetAspectRatio();
+    static bool SetAutoAspectRatio();
 
     static void CL_InitRef_Hk(Game::GfxConfiguration* config);
     static void R_EnumDisplayModes_Hk(unsigned int adapterIndex);

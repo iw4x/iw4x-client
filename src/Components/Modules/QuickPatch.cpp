@@ -84,6 +84,36 @@ namespace Components
     Utils::Hook::Set<float>(0x148CCA798, r_customAspectRatio.get<float>());
   }
 
+  bool QuickPatch::SetAutoAspectRatio()
+  {
+    // Stock "auto" measures the screen (the monitor in fullscreen, the
+    // window otherwise) and snaps it by n = round(16 * height / width): 10
+    // is 16:10, 11 and up is 4:3, and below 10 is 16:9. Ultrawides land
+    // below 10 (3840x1600 and 3440x1440 give 7, 32:9 gives 5) and got a
+    // stretched 16:9 picture.
+    //
+    // The stub sends only n < 9 here: 16 * height / width < 8.5, so wider
+    // than about 1.88:1. n = 9 is 16:9 itself (1366x768 gives 8.996) and
+    // stays stock.
+    //
+    // These get the game's own width / height, assuming square pixels. In a
+    // window that's what stock measured. In fullscreen it's the mode, so a
+    // 16:9 mode on an ultrawide monitor still gets 16:9.
+    auto* vidConfig = reinterpret_cast<Game::vidConfig_t*>(0x148CCA780);
+    if (!vidConfig->displayWidth || !vidConfig->displayHeight)
+    {
+      // Stock's 16:9, without dividing by zero
+      vidConfig->aspectRatioWindow = 16.0f / 9.0f;
+      return true;
+    }
+
+    vidConfig->aspectRatioWindow = static_cast<float>(vidConfig->displayWidth) / static_cast<float>(vidConfig->displayHeight);
+
+    // The stub passes this in dl to Dvar_SetBool(wideScreen), which stock
+    // sets for 16:10 and 16:9 and clears for 4:3
+    return vidConfig->aspectRatioWindow > 4.0f / 3.0f;
+  }
+
   void QuickPatch::FireWeapon_Hk(Game::gentity_s* ent, int gameTime, int eventParm)
   {
     if (!g_antilag->current.enabled)
@@ -423,9 +453,11 @@ namespace Components
     //
     Utils::Hook::Set<BYTE>(0x1400CFF6A, 0x40);
 
-    // Add ultrawide support
+    // Add ultrawide support: "custom" uses r_customAspectRatio, and "auto"
+    // no longer turns screens wider than 16:9 into 16:9
     Utils::Hook(0x14002FF75, QuickPatch::Dvar_RegisterAspectRatioDvar, HOOK_CALL).install()->quick();
     Utils::Hook(0x140031E8D, QuickPatch_SetAspectRatio_Stub, HOOK_JUMP).install()->quick();
+    Utils::Hook(0x140031F01, QuickPatch_SetAutoAspectRatio_Stub, HOOK_JUMP).install()->quick();
 
     // Disable fullscreen mode on first launch
     //
@@ -894,6 +926,11 @@ namespace Components
 void QuickPatch_SetAspectRatio()
 {
   Components::QuickPatch::SetAspectRatio();
+}
+
+bool QuickPatch_SetAutoAspectRatio()
+{
+  return Components::QuickPatch::SetAutoAspectRatio();
 }
 
 void QuickPatch_CL_KeyEvent_OnEscape()
