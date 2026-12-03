@@ -86,19 +86,19 @@ namespace Components
 
   bool QuickPatch::SetAutoAspectRatio()
   {
-    // Stock "auto" measures the screen (the mode in fullscreen, the monitor
-    // in a window) and snaps it by n = round(16 * height / width): 10 is
-    // 16:10, 11 and up is 4:3, and below 10 is 16:9. Ultrawides land below
-    // 10 (3840x1600 and 3440x1440 give 7, 32:9 gives 5) and got a stretched
-    // 16:9 picture.
+    // Stock "auto" measures the screen (the monitor in fullscreen, the
+    // window otherwise) and snaps it by n = round(16 * height / width): 10
+    // is 16:10, 11 and up is 4:3, and below 10 is 16:9. Ultrawides land
+    // below 10 (3840x1600 and 3440x1440 give 7, 32:9 gives 5) and got a
+    // stretched 16:9 picture.
     //
     // The stub sends only n < 9 here: 16 * height / width < 8.5, so wider
     // than about 1.88:1. n = 9 is 16:9 itself (1366x768 gives 8.996) and
     // stays stock.
     //
-    // These get the game's own width / height, the mode or the window size,
-    // assuming square pixels. So a 16:9 window on an ultrawide monitor still
-    // gets 16:9.
+    // These get the game's own width / height, assuming square pixels. In a
+    // window that's what stock measured. In fullscreen it's the mode, so a
+    // 16:9 mode on an ultrawide monitor still gets 16:9.
     auto* vidConfig = reinterpret_cast<Game::vidConfig_t*>(0x148CCA780);
     if (!vidConfig->displayWidth || !vidConfig->displayHeight)
     {
