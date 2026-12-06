@@ -1,11 +1,13 @@
 option casemap:none
 
 EXTERN FileSystem_RegisterFolders:PROC
+EXTERN FileSystem_AddShippedIwd:PROC
 EXTERN FileSystem_VidRestarted:BYTE
 
 .data
 
 FileSystem_StartupReturn DQ 140277073h
+FileSystem_AddShippedIwdReturn DQ 140273734h
 
 .code
 
@@ -35,5 +37,19 @@ FileSystem_VidRestartedStub PROC
 done:
   ret
 FileSystem_VidRestartedStub ENDP
+
+FileSystem_AddShippedIwdStub PROC FRAME
+  push        qword ptr [FileSystem_AddShippedIwdReturn]
+  sub         rsp, 28h
+ .allocstack  28h
+ .endprolog
+
+  mov         rcx, rsi
+  call        FileSystem_AddShippedIwd
+  add         rsp, 30h
+
+  mov         rax, 140273734h
+  jmp         rax
+FileSystem_AddShippedIwdStub ENDP
 
 END

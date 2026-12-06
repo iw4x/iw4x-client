@@ -509,6 +509,59 @@ namespace Components
     return r;
   }
 
+  namespace
+  {
+    // A shipped iwd that IW4 has loaded: its path and the checksum that it had
+    // then.
+    //
+    struct shipped_iwd
+    {
+      std::string path;
+      int checksum;
+    };
+
+    std::vector<shipped_iwd> shipped_iwds;
+
+    // Record a shipped iwd that IW4 has just loaded. If IW4 has loaded an iwd
+    // from this path before, then fail unless its checksum is still the same.
+    //
+    // IW4 does this bookkeeping in FS_AddIwdFilesForGameDirectory(), with a
+    // table of 64 entries that it never clears, and once the table is full, an
+    // iwd from a new path is a fatal 'Too many IWDs'. An entry is a path, and
+    // the iwds that IW4 considers shipped are iw_00 to iw_23 plus the current
+    // language's localized ones, 8 to 10 depending on the language (8 for
+    // English). So a directory with the full set takes 32 to 34 entries.
+    //
+    // Two such directories are enough to fill the table, and we can have two:
+    // IW4 adds its directories under fs_homepath as well as under fs_cdpath
+    // and fs_basepath, and while those two are both ours (see
+    // Sys_DefaultInstallPath_Hk()), fs_homepath is the base game's directory
+    // if the launcher gives us one (see Sys_HomePath_Hk()). On top of that,
+    // every later file system start (for a mod, say) adds any paths that are
+    // new to the table, such as a newly picked language's localized iwds.
+    //
+    // Nothing else in IW4 reads this table, so we keep it in a vector, which
+    // grows as needed, and do the same check against it. Note that we compare
+    // the paths with I_stricmp(), the same as IW4.
+    //
+    void
+    add_shipped_iwd (const Game::iwd_t& iwd)
+    {
+      auto i (std::ranges::find_if (
+                shipped_iwds,
+                [&iwd] (const std::string& p)
+                {
+                  return Game::I_stricmp (p.c_str (), iwd.iwdFilename) == 0;
+                },
+                &shipped_iwd::path));
+
+      if (i == shipped_iwds.end ())
+        shipped_iwds.push_back ({iwd.iwdFilename, iwd.checksum});
+      else if (i->checksum != iwd.checksum)
+        Game::Sys_Error ("IWD modified.");
+    }
+  }
+
   const char* FileSystem::Sys_DefaultInstallPath_Hk()
   {
     static auto current_path = std::filesystem::current_path().string();
@@ -874,6 +927,11 @@ namespace Components
     //
     FS_IsShippedIWD_Original = Utils::Hook::Detour (0x140275AF0, 5, &FS_IsShippedIWD_Hk);
 
+    // Keep the table of shipped iwds ourselves (see add_shipped_iwd()).
+    //
+    Utils::Hook (0x140273689, FileSystem_AddShippedIwdStub, HOOK_JUMP)
+      .install ()->quick ();
+
     // Set the working dir based on info from the Xlabs launcher
     Utils::Hook(0x14028C750, Sys_DefaultInstallPath_Hk, HOOK_JUMP).install()->quick();
 
@@ -965,4 +1023,9 @@ bool FileSystem_VidRestarted = false;
 void FileSystem_RegisterFolders()
 {
   Components::FileSystem::RegisterFolders();
+}
+
+void FileSystem_AddShippedIwd(const Game::iwd_t* iwd)
+{
+  Components::add_shipped_iwd(*iwd);
 }

@@ -5,7 +5,15 @@ extern "C"
   void FileSystem_StartupStub();
   void FileSystem_VidRestartedStub();
 
+  // Call FileSystem_AddShippedIwd() with the iwd, which IW4 has in rsi, where
+  // FS_AddIwdFilesForGameDirectory() would look it up in its shipped iwd
+  // table. Then continue with the code that adds the iwd to the search path,
+  // which reads no volatile register before writing it.
+  //
+  void FileSystem_AddShippedIwdStub();
+
   void FileSystem_RegisterFolders();
+  void FileSystem_AddShippedIwd(const Game::iwd_t* iwd);
 
   // Whether CL_Vid_Restart_f() restarted the file system this time, which
   // the stub then decides on reloading the stats by (see
