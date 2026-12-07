@@ -276,17 +276,6 @@ project "iw4x"
     "src/Components/Modules/OAT/Shim.cpp"
   }
 
-  -- WineD3D mapping budget.
-  --
-  -- WineD3D raises the 128 MiB buffer mapping budget that wined3d keeps in
-  -- a 32-bit process. A 64-bit wined3d has no such budget, and so nothing
-  -- for it to raise.
-  --
-  removefiles
-  {
-    "src/Components/Modules/WineD3D.*"
-  }
-
   -- BotLib precompiler.
   --
   -- We leave the precompiler of the BotLib scripts out of the x64 build,
