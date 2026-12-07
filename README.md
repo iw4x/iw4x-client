@@ -89,7 +89,6 @@ UASM is distributed under the [Sybase Open Watcom Public License](LEGAL), and us
 | `-nointro`              | Skip game's cinematic intro.                   |
 | `-version`              | Print IW4x build info on startup.              |
 | `-unprotect-dvars`      | Allow the server to modify saved/archive dvars. |
-| `-disable-notifies`     | Disable "Anti-CFG" checks |
 | `-disable-mongoose`     | Disable Mongoose HTTP server |
 | `-disable-rate-limit-check` | Disable RCon rate limit checks |
 | `-disable-mod-unloading` | Disable automatic mod (fs_game) unloading when disconnecting |
