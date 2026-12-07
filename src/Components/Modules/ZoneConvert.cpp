@@ -713,13 +713,43 @@ namespace zone
       }
     }
 
-    // Then IW4x's own fastfiles. The x86 game moves them under source_root
-    // from the groups the launcher installs them into, so an installation it
-    // hasn't started on yet still has them in the groups. So we look in both
-    // places and convert each into the same group under converted_root.
+    // Whether f, a fastfile in one of the groups, is a leftover that its copy
+    // under source_root (s) has replaced.
     //
-    // A fastfile can again be in both places, in which case the one in the
-    // group is the copy installed later and so the one we convert.
+    // The launcher installs IW4x's fastfiles under source_root. An older
+    // installation also has them in the groups, where the previous launcher
+    // installed them, unless the x86 game has since moved them. The launcher
+    // only keeps the copy under source_root current, so if a fastfile is in
+    // both places, then the one in the group is the older one.
+    //
+    // Note that converting the leftover instead would not just leave the game
+    // with old data (a player data definition that is a version behind the
+    // servers', say). The converter may not be able to read it at all, and
+    // then the game does not start.
+    //
+    // Steam's fastfiles are in the groups as well and are not leftovers. Its
+    // map packs in dlc we know by name. The stock fastfiles in the language
+    // directories we can only tell by the layout: one in the x64 layout is
+    // what the game reads, and its copy under source_root is the x86 one that
+    // the x86 game made of it.
+    //
+    bool
+    leftover (const group_type& g, const fs::path& f, const fs::path& s)
+    {
+      if (g.shared != nullptr && g.shared (f.filename ().generic_string ()))
+        return false;
+
+      error_code ec;
+      if (!fs::is_regular_file (s, ec))
+        return false;
+
+      return probe (f) != arch::x64;
+    }
+
+    // Then IW4x's own fastfiles. These can be under source_root and in the
+    // groups (see leftover()), so we look in both places and convert each
+    // into the same group under converted_root. If a fastfile is in both,
+    // then the one in the group is a leftover and we convert the other.
     //
     // Steam's map packs in dlc are a little different. With the current game
     // they are in the x64 layout and the game reads them where Steam put
@@ -749,7 +779,10 @@ namespace zone
       {
         set<string> seen;
 
-        for (const fs::path& d: {zone_root / g.name, source_root / g.name})
+        const fs::path gd (zone_root / g.name);
+        const fs::path sd (source_root / g.name);
+
+        for (const fs::path& d: {gd, sd})
         {
           if (!fs::is_directory (d))
             continue;
@@ -760,6 +793,12 @@ namespace zone
               continue;
 
             string n (e.path ().filename ().generic_string ());
+
+            // Skip a leftover. We get to its copy under source_root once we
+            // are done with the group.
+            //
+            if (d == gd && leftover (g, e.path (), sd / n))
+              continue;
 
             if (!seen.insert (n).second)
               continue;
