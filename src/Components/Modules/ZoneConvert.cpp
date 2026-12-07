@@ -533,10 +533,17 @@ namespace zone
     // probing every stock localized fastfile on every start, but that is
     // only a few bytes each.
     //
+    // There is also the order in which the game looks for a fastfile: first
+    // in patch, then in dlc, and only then in the directory of its language
+    // (see FastFiles). So a fastfile in patch hides one by the same name in
+    // dlc, and so on, which is why we keep these two in that order here and
+    // mark them (see plan_conversion()).
+    //
     struct group_type
     {
       const char* name;
       bool (*shared) (const string&); // NULL if none of it is shared.
+      bool hides = false;             // Looked in before the groups below.
     };
 
     // Note that we keep the zonebuilder directory until the rawfiles and the
@@ -544,8 +551,8 @@ namespace zone
     //
     const group_type own_groups[] = {
       {"zonebuilder", nullptr},
-      {"patch",       nullptr},
-      {"dlc",         &official_dlc},
+      {"patch",       nullptr,       true},
+      {"dlc",         &official_dlc, true},
       {"english",     nullptr},
       {"french",      nullptr},
       {"german",      nullptr},
@@ -778,6 +785,11 @@ namespace zone
              "of the conversion instead of {}",
              r, conversion_revision);
 
+      // The fastfiles that the groups so far hide from the ones that follow
+      // (see group_type).
+      //
+      set<string> hidden;
+
       for (const group_type& g: own_groups)
       {
         set<string> seen;
@@ -804,6 +816,18 @@ namespace zone
               continue;
 
             if (!seen.insert (n).second)
+              continue;
+
+            // The game never reads a fastfile that an earlier group hides, so
+            // we don't convert it. Note that this is not just to save time.
+            // An installation can have a fastfile here that the x86 game
+            // loads but the converter rejects (one that was edited after it
+            // was signed, say, so its hashes no longer match), and a fastfile
+            // that fails to convert keeps the game from starting. An example
+            // is an oilrig_load left in dlc, which the launcher installs into
+            // patch.
+            //
+            if (hidden.contains (n))
               continue;
 
             // An old IW4x fastfile is something the game would refuse to load
@@ -837,6 +861,11 @@ namespace zone
             //
             if (a != arch::x86)
               continue;
+
+            // The game finds the converted copy of this one, then.
+            //
+            if (g.hides)
+              hidden.insert (n);
 
             if (redo || stale (e.path (), t))
               p.push_back ({action::convert, e.path (), move (t)});
