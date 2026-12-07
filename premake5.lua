@@ -404,7 +404,6 @@ project "iw4x"
     "rapidjson",
     "sentry",
     "sqlite",
-    "stb",
     "tracy",
     "zlib"
   }
