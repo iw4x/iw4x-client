@@ -539,6 +539,9 @@ namespace zone
       bool (*shared) (const string&); // NULL if none of it is shared.
     };
 
+    // Note that we keep the zonebuilder directory until the rawfiles and the
+    // launcher stop installing it.
+    //
     const group_type own_groups[] = {
       {"zonebuilder", nullptr},
       {"patch",       nullptr},
