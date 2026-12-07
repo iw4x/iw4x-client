@@ -276,18 +276,6 @@ project "iw4x"
     "src/Components/Modules/OAT/Shim.cpp"
   }
 
-  -- BotLib precompiler.
-  --
-  -- We leave the precompiler of the BotLib scripts out of the x64 build,
-  -- since x64 compiles the game's precompiler out. The two directives it
-  -- adds for the menus are in the OAT shim instead (see
-  -- RewriteElifdef() in src/Components/Modules/OAT/Shim.cpp).
-  --
-  removefiles
-  {
-    "src/Components/Modules/BotLib/**",
-  }
-
   -- Assemble the assembly sources with ml directly instead of through the
   -- MASM build customization, for two reasons. Firstly, the customization
   -- names the object after the file name without the extension, so Foo.asm

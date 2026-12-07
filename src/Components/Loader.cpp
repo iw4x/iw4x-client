@@ -213,13 +213,6 @@ namespace Components
     Register(new Window());
 
     Register(new GSC::GSC());
-
-    // Note that on x86 BotLib's precompiler goes right here. All it does is
-    // add #elifdef and #elifndef to the game's precompiler for the menus,
-    // which x64 parses with OpenAssetTools instead. So on x64 we add them
-    // there, and there is no component to register (see
-    // RewriteElifdef() in OAT/Shim.cpp).
-    //
     Register(new ViewModelFxSetup::Setup());
 
     Pregame = false;
