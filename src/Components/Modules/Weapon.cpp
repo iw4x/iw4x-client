@@ -15,15 +15,20 @@ namespace Components
   std::unordered_map<std::string, Weapon::RawWeapon> Weapon::RawWeapons;
   std::unordered_map<std::string, OAT::WeaponFile> Weapon::RawWeaponFiles;
   std::uint16_t* Weapon::AltModePrimaries;
+  std::uint32_t* Weapon::AltModeBits;
 
   namespace
   {
     constexpr uintptr_t ImageBase = 0x140000000;
 
     // The cg_s that the cgame reaches the primaries of the alternate mode
-    // weapons from.
+    // weapons from, and the alternate mode bits of the weapons.
     //
     constexpr uintptr_t ClientGame = 0x140474820;
+
+    // The words of the alternate mode bits, one bit per weapon.
+    //
+    constexpr size_t AltModeWords = (Weapon::WEAPON_LIMIT + 31) / 32;
 
     // An instruction at place, length bytes long.
     //
@@ -356,6 +361,7 @@ namespace Components
   void* Weapon::CG_ClearState(void* cg, int value, std::size_t size)
   {
     std::fill_n(AltModePrimaries, WEAPON_LIMIT, static_cast<std::uint16_t>(0));
+    std::fill_n(AltModeBits, AltModeWords, static_cast<std::uint32_t>(0));
     return std::memset(cg, value, size);
   }
 
@@ -627,6 +633,38 @@ namespace Components
       for (const uintptr_t place: {0x1400D64BA, 0x1400DA2BC})
       {
         Utils::Hook(place, CG_ClearState, HOOK_CALL).install()->quick();
+      }
+    }
+
+    // The alternate mode bits, one per weapon, which cg_s holds as well.
+    // CG_SelectWeaponIndex() sets a weapon's bit when it selects its alternate
+    // mode weapon and clears it when it selects the weapon itself, and the
+    // weapon cycling selects the alternate weapon of a weapon whose bit is
+    // set.
+    //
+    // The game keeps 44 words of them, enough for its own limit, with other
+    // fields of cg_s right after. So for a weapon past index 1407 the cycling
+    // tests whatever those fields hold and, if the bit happens to be set,
+    // selects the alternate weapon of a weapon that has none, which is no
+    // weapon at all: every now and then the player can't switch to the weapon.
+    // And selecting such a weapon in its alternate mode would write over
+    // those fields.
+    //
+    // So we move the bits out as well and clear them along with cg_s. Note
+    // that, unlike the primaries, the cgame keeps no copy of them across a
+    // renderer restart, so there is nothing more to move.
+    //
+    {
+      const uintptr_t bits (ClientGame + 0x110A84);
+
+      AltModeBits = static_cast<uint32_t*>(Utils::Hook::AllocateNear(ClientGame, AltModeWords * sizeof(uint32_t)));
+
+      for (const Instruction& i: std::initializer_list<Instruction>
+      {
+        {0x1400C5339, 7}, {0x1400C53A8, 6}, {0x1400C88E6, 8}
+      })
+      {
+        Utils::Hook::Rebase(i.place, i.length, ClientGame, bits, reinterpret_cast<uintptr_t>(AltModeBits));
       }
     }
 

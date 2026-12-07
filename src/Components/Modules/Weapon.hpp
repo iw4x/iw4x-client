@@ -54,6 +54,7 @@ namespace Components
     static std::unordered_map<std::string, OAT::WeaponFile> RawWeaponFiles;
 
     static std::uint16_t* AltModePrimaries;
+    static std::uint32_t* AltModeBits;
 
     static Game::XAssetHeader LoadWeaponCompleteDef(Game::XAssetType type, const char* name);
     static std::optional<OAT::WeaponFile> LoadRawWeapon(const std::string& path, const char* name);
