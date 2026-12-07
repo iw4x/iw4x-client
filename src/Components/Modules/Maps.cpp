@@ -1101,9 +1101,6 @@ namespace Components
     // something of a trade-off, since the reservation takes address space
     // away from the rest of the process, but x64 has plenty of that.
     //
-    // Note that on x86 we leave the pool to ZoneBuilder when it's enabled,
-    // and there is no ZoneBuilder on x64.
-    //
     Utils::Hook::Set<DWORD>(0x140289067, 0x28000000); // 640 MiB
     Utils::Hook::Set<DWORD>(0x1402890B7, 0x28000000);
 

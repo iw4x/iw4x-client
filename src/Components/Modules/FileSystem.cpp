@@ -279,9 +279,6 @@ namespace Components
     if (!fs_homepath.empty()) Game::FS_AddLocalizedGameDirectory(fs_homepath.data(), folder);
   }
 
-  // Note that on x86 we also register the directory of the zone builder's
-  // sources. There is no zone builder on x64, so userraw is all there is.
-  //
   void FileSystem::RegisterFolders()
   {
     RegisterFolder("userraw");
@@ -938,10 +935,6 @@ namespace Components
     // Make the exe run from a folder other than the game folder
     Utils::Hook(0x1402A2BDF, FS_FileOpenReadText_Hk, HOOK_CALL).install()->quick();
 
-    // Note that on x86 we leave FS_FOpenFileReadForThread() alone when the
-    // zone builder is enabled, since the zone builder hooks it itself. There
-    // is no zone builder on x64.
-    //
     FS_FOpenFileReadForThread_Original = Utils::Hook::Detour (0x140274100, 5, &FS_FOpenFileReadForThread_Hk);
     Utils::Hook (0x1402741B1, SEH_GetCurrentLanguage_Hk, HOOK_CALL).install ()->quick (); // FS_FOpenFileReadForThread: SEH_GetCurrentLanguage().
     Utils::Hook (0x14027448E, SEH_GetCurrentLanguage_Hk, HOOK_CALL).install ()->quick (); // FS_FOpenFileReadForThread: SEH_GetCurrentLanguage().

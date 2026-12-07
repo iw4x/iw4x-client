@@ -278,15 +278,9 @@ namespace Components
     // So while this module may change how the existing threads wait, it must
     // not decide that the engine no longer gets a server thread.
     //
-    // ... Actually, ZoneBuilder is the one known exception. It currently
-    // depends on the collapsed path, so we preserve that behavior there only.
-    // Treat this as a compatibility exception.
-    //
-    // ... Actually (#2), the dedicated server path is another legacy with the
-    // same assumption.
-    //
-    // Note that x64 has no ZoneBuilder, so the dedicated server is the only
-    // exception here.
+    // ... Actually, the dedicated server is the one known exception. It
+    // currently depends on the collapsed path, so we preserve that behavior
+    // there only. Treat this as a compatibility exception.
     //
     if (Dedicated::IsEnabled())
     {

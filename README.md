@@ -90,8 +90,6 @@ UASM is distributed under the [Sybase Open Watcom Public License](LEGAL), and us
 | `-version`              | Print IW4x build info on startup.              |
 | `-steam`                | Enable friends feature and other Steam integrations. |
 | `-unprotect-dvars`      | Allow the server to modify saved/archive dvars. |
-| `-zonebuilder`          | Start the interactive zonebuilder tool console instead of starting the game. |
-| `-original-str-parsing` | (ZoneBuilder mode only) Parse .str files in the same manner as the CoD4 Mod Tools. |
 | `-disable-notifies`     | Disable "Anti-CFG" checks |
 | `-disable-mongoose`     | Disable Mongoose HTTP server |
 | `-disable-rate-limit-check` | Disable RCon rate limit checks |

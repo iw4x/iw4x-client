@@ -262,9 +262,5 @@ namespace Components
           Utils::Hook::Call<void(int)>(0x1402A70F0)(0);
         }, Scheduler::Pipeline::MAIN, 500ms);
     }
-
-    // Note that on x86 we also patch the player data definition with the
-    // versions of IW4x when ZoneBuilder builds the zones, which x64 lacks.
-    //
   }
 }

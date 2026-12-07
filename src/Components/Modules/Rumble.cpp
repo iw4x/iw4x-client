@@ -1342,9 +1342,6 @@ namespace Components
 
   Rumble::Rumble()
   {
-    // Note that on x86 we install nothing for ZoneBuilder, which x64 lacks.
-    //
-
     // WeaponMelee rumble
     Utils::Hook(0x1401894BE, Rumble_MeleeRumble_Stub, HOOK_JUMP).install()->quick();
 

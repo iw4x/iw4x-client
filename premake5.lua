@@ -270,18 +270,6 @@ project "iw4x"
     "src/**.asm"
   }
 
-  -- Zone tools.
-  --
-  -- These read and write 32-bit IW4x zones. On x64 we load the stock
-  -- zones in place and ZoneConvert converts IW4x's own with OpenAssetTools
-  -- instead.
-  --
-  removefiles
-  {
-    "src/Components/Modules/AssetInterfaces/**",
-    "src/Components/Modules/ZoneBuilder.*"
-  }
-
   -- Steam friends.
   --
   -- Friends talks to the Steam client through the Steam proxy, which the

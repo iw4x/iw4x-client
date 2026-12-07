@@ -151,9 +151,6 @@ namespace Components
 
   Toast::Toast()
   {
-    // Note that on x86 we also install nothing for ZoneBuilder, which x64
-    // lacks.
-    //
     if (Dedicated::IsEnabled())
     {
       return;

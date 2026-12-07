@@ -861,11 +861,6 @@ namespace Components
       Game::Cbuf_AddText(0, text.data());
     });
 
-    // Note that on x86 we also have the dumptechsets command, which writes
-    // the shaders and techsets in the x86 zone layout for ZoneBuilder. The
-    // x64 build doesn't have ZoneBuilder.
-    //
-
 #ifdef DEBUG_MAT_LOG
     AssetHandler::OnLoad([](Game::XAssetType type, Game::XAssetHeader asset, const std::string& /*name*/, bool* /*restrict*/)
     {
