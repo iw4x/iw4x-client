@@ -749,22 +749,13 @@ namespace zone
     // Whether f, a fastfile in one of the groups, is a leftover that its copy
     // under source_root (s) has replaced.
     //
-    // The launcher installs IW4x's fastfiles under source_root. An older
-    // installation also has them in the groups, where the previous launcher
-    // installed them, unless the x86 game has since moved them. The launcher
-    // only keeps the copy under source_root current, so if a fastfile is in
-    // both places, then the one in the group is the older one.
+    // The launcher installs IW4x's fastfiles under source_root and keeps only
+    // those current, so a copy that an earlier install left in the group is
+    // the older one.
     //
-    // Note that converting the leftover instead would not just leave the game
-    // with old data (a player data definition that is a version behind the
-    // servers', say). The converter may not be able to read it at all, and
-    // then the game does not start.
-    //
-    // Steam's fastfiles are in the groups as well and are not leftovers. Its
-    // map packs in dlc we know by name. The stock fastfiles in the language
-    // directories we can only tell by the layout: one in the x64 layout is
-    // what the game reads, and its copy under source_root is the x86 one that
-    // the x86 game made of it.
+    // Steam's fastfiles are not leftovers. Its map packs in dlc we know by
+    // name, the stock fastfiles in the language directories by their x64
+    // layout (the copy under source_root is then the x86 game's).
     //
     bool
     leftover (const group_type& g, const fs::path& f, const fs::path& s)
