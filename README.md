@@ -88,7 +88,6 @@ UASM is distributed under the [Sybase Open Watcom Public License](LEGAL), and us
 | `-dump`                 | Write info of loaded assets to the raw folder as they are being loaded. |
 | `-nointro`              | Skip game's cinematic intro.                   |
 | `-version`              | Print IW4x build info on startup.              |
-| `-steam`                | Enable friends feature and other Steam integrations. |
 | `-unprotect-dvars`      | Allow the server to modify saved/archive dvars. |
 | `-disable-notifies`     | Disable "Anti-CFG" checks |
 | `-disable-mongoose`     | Disable Mongoose HTTP server |

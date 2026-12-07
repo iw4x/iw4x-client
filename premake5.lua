@@ -266,16 +266,6 @@ project "iw4x"
     "src/**.asm"
   }
 
-  -- Steam friends.
-  --
-  -- Friends talks to the Steam client through the Steam proxy, which the
-  -- x64 build doesn't have, and so there is nothing for it to do.
-  --
-  removefiles
-  {
-    "src/Components/Modules/Friends.*"
-  }
-
   -- OpenAssetTools shim.
   --
   -- The shim between OpenAssetTools and the client is C++23 like the rest
