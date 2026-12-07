@@ -132,12 +132,8 @@ end
 
 -- Load the third-party targets.
 --
--- Note that we skip iw4-open-formats: it describes 32-bit asset structures
--- and only zone tools use it (see below).
---
 local targets = target_set.new (path.join (_MAIN_SCRIPT_DIR, "upstream"))
-targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"),
-              {"iw4-open-formats"})
+targets:load (path.join (_MAIN_SCRIPT_DIR, "upstream/premake"))
 
 workspace "iw4x"
   location (build_directory)
