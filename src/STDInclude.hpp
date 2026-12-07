@@ -165,8 +165,6 @@ using std::uintptr_t;
 #include <Game/Scripting/Function.hpp>
 #include <Game/Scripting/StackIsolation.hpp>
 
-#include "Utils/Stream.hpp" // Breaks order on purpose
-
 #include "Components/Loader.hpp"
 
 #endif
