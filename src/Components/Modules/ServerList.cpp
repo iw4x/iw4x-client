@@ -596,6 +596,17 @@ namespace Components
             return;
           }
 
+          // Drop the list if the user has switched to another source in the
+          // meantime. Refresh() abandons the queries of the source we left
+          // but not this request, and InsertRequest() files a server under
+          // the source that is showing. That is, the whole online list would
+          // end up in, say, the favourites.
+          //
+          if (!IsOnlineList())
+          {
+            return;
+          }
+
           ParseNewMasterServerResponse(reply);
           RefreshContainer.host = Network::Address(std::format("{}:{}", masterServerName, masterPort));
         }, Scheduler::Pipeline::CLIENT);
