@@ -184,6 +184,13 @@ namespace zone
     const size_t asset_lists_size (32);
     const size_t wanted_size (size_header_size + asset_lists_size);
 
+    // A zone builder puts a rawfile by the zone's name into every fastfile it
+    // writes, so a fastfile with nothing else in it, and nothing in that
+    // rawfile, is an empty one. To tell we need a few more bytes: up to the
+    // rawfile's length (see probe()).
+    //
+    const size_t empty_size (size_header_size + 36);
+
     // Determine which of the two layouts a fastfile uses.
     //
     // Be conservative here. This is called on files we discover in the
@@ -193,9 +200,16 @@ namespace zone
     // fastfiles we understand. The caller can then decide whether that
     // matters in its particular walk.
     //
+    // If empty is not NULL, then also say whether the fastfile has nothing in
+    // it. We can only tell for a fastfile whose stream we look into, so false
+    // also means that we don't know.
+    //
     optional<arch>
-    probe (const fs::path& f)
+    probe (const fs::path& f, bool* empty = nullptr)
     {
+      if (empty != nullptr)
+        *empty = false;
+
       ifstream is (f, ios::binary);
 
       if (!is.is_open ())
@@ -344,7 +358,7 @@ namespace zone
         return out;
       };
 
-      optional<string> p (inflate_head (m->payload, wanted_size));
+      optional<string> p (inflate_head (m->payload, empty_size));
 
       // We need the complete size header and both list records for the
       // test below. A valid deflate prefix that stops earlier is still
@@ -417,6 +431,18 @@ namespace zone
       //
       bool x64 (blank (l + 4, 4)  && stream (count (l), l + 8) &&
                 blank (l + 20, 4) && stream (count (l + 16), l + 24));
+
+      // In the x86 layout the two lists take 16 bytes, and what follows them
+      // (if there are no script strings) is the type and pointer of each
+      // asset and then the assets themselves. So for a fastfile with nothing
+      // but the zone builder's rawfile we have the type at 16 and the
+      // rawfile's name, compressed length, and length at 24.
+      //
+      if (empty != nullptr && !x64 && p->size () >= empty_size)
+        *empty = count (l) == 0                              &&
+                 count (l + 8) == 1                          &&
+                 count (l + 16) == Game::ASSET_TYPE_RAWFILE &&
+                 count (l + 32) == 0;
 
       return x64 ? arch::x64 : arch::x86;
     }
@@ -836,8 +862,26 @@ namespace zone
             if (outdated (e.path ()))
               continue;
 
-            optional<arch> a (probe (e.path ()));
+            bool empty;
+            optional<arch> a (probe (e.path (), &empty));
             fs::path t (converted_root / g.name / n);
+
+            // A fastfile with nothing in it gives the game nothing, but its
+            // converted copy would still hide the fastfile by its name in a
+            // later group. IW4x once installed an empty mp_shipment into
+            // patch, for one, no launcher removed it when the release dropped
+            // it, and it now hides the map in dlc. So we don't convert an
+            // empty fastfile and drop its copy if we made one earlier.
+            //
+            if (empty)
+            {
+              error_code ec;
+
+              if (fs::exists (t, ec))
+                p.push_back ({action::remove, move (t), {}});
+
+              continue;
+            }
 
             // If one of Steam's files is in the x64 layout, then the game
             // reads it in place. That is, unless we converted an x86 version
