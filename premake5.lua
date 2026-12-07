@@ -274,15 +274,12 @@ project "iw4x"
   --
   -- These read and write 32-bit IW4x zones. On x64 we load the stock
   -- zones in place and ZoneConvert converts IW4x's own with OpenAssetTools
-  -- instead. Note that Zones and ModelSurfs only load what zone tools
-  -- produce.
+  -- instead.
   --
   removefiles
   {
     "src/Components/Modules/AssetInterfaces/**",
-    "src/Components/Modules/ModelSurfs.*",
-    "src/Components/Modules/ZoneBuilder.*",
-    "src/Components/Modules/Zones.*"
+    "src/Components/Modules/ZoneBuilder.*"
   }
 
   -- Steam friends.

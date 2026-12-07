@@ -1328,12 +1328,11 @@ namespace zone
       R"("{0}" --game IW4 --convert-to IW4MS{3} -o "{1}" "{2}")");
 
     // The models of IW4x's map packs keep their surfaces outside the
-    // fastfile, in models/<name> files inside the iwds. On x86 the
-    // ModelSurfs component loads them at runtime, while on x64 Unlinker
-    // embeds them into the converted fastfile, provided it can find the
-    // iwds. So point it at the directories the launcher installs them
-    // into. Note that Unlinker fails on a search path that does not
-    // exist, so we only pass the ones that do.
+    // fastfile, in models/<name> files inside the iwds. Unlinker embeds
+    // them into the converted fastfile, provided it can find the iwds. So
+    // point it at the directories the launcher installs them into. Note
+    // that Unlinker fails on a search path that does not exist, so we only
+    // pass the ones that do.
     //
     string
     converter_search_paths ()
