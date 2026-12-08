@@ -62,6 +62,32 @@ namespace Controller
          {curve_shape::ease_out_cubic, curve_mode::magnitude}},
       };
 
+      // The gpad_stick_deadzone_mode values, labeled after where the mode
+      // comes from, same as aim_curve. And, same as aim_curve, the value is
+      // persisted as an index, so only ever append here.
+      //
+      struct deadzone_value
+      {
+        const char* name;
+        aim::deadzone_mode mode;
+      };
+
+      constexpr deadzone_value deadzone_values[] {
+        {"iw4x", aim::deadzone_mode::radial},
+        {"ds4", aim::deadzone_mode::per_axis},
+      };
+
+      constinit std::array<const char*, std::size (deadzone_values) + 1>
+      deadzone_names ([]
+      {
+        std::array<const char*, std::size (deadzone_values) + 1> r {};
+
+        for (size_t i (0); i != std::size (deadzone_values); ++i)
+          r[i] = deadzone_values[i].name;
+
+        return r;
+      } ());
+
       // Same names in the null-terminated form the engine wants for an enum
       // dvar. Note that the engine holds on to the pointer so this has to
       // outlive the dvar (hence static storage).
@@ -187,6 +213,12 @@ namespace Controller
       d.stick_deadzone_max = Dvar_RegisterFloat (
         "gpad_stick_deadzone_max", 0.01f, 0.0f, 1.0f, DVAR_ARCHIVE,
         "Game pad outer stick deadzone");
+      d.stick_deadzone_mode = Dvar_RegisterEnum (
+        "gpad_stick_deadzone_mode", deadzone_names.data (), 0, DVAR_ARCHIVE,
+        "How the stick deadzone is applied: iw4x keeps the stick's direction "
+        "and reaches full output in every direction, ds4 takes it out of each "
+        "axis separately, as DS4Windows does, which makes the diagonals fall "
+        "short");
       d.stick_anti_deadzone = Dvar_RegisterFloat (
         "gpad_stick_anti_deadzone", 0.0f, 0.0f, 0.9f, DVAR_ARCHIVE,
         "Deflection the stick jumps to the moment it leaves the inner "
@@ -352,6 +384,7 @@ namespace Controller
                         d.light_bar_b,
                         d.stick_deadzone_min,
                         d.stick_deadzone_max,
+                        d.stick_deadzone_mode,
                         d.stick_anti_deadzone,
                         d.button_deadzone,
                         d.button_deadzone_hysteresis,
@@ -393,6 +426,16 @@ namespace Controller
     {
       if (d.present != nullptr && d.present->current.enabled != present)
         Dvar_SetBool (d.present, present);
+    }
+
+    aim::deadzone_mode
+    stick_deadzone_mode (const dvars& d) noexcept
+    {
+      const int i (read (d.stick_deadzone_mode, 0));
+
+      return i >= 0 && static_cast<size_t> (i) < std::size (deadzone_values)
+        ? deadzone_values[i].mode
+        : deadzone_values[0].mode;
     }
 
     aim::response_curve

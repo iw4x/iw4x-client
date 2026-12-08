@@ -5,6 +5,7 @@
 #include "Engine.hpp"
 #include "../Context.hpp"
 #include "../Aim/Curve.hpp"
+#include "../Aim/Deadzone.hpp"
 
 namespace Controller
 {
@@ -43,6 +44,7 @@ namespace Controller
 
       dvar_t* stick_deadzone_min {};
       dvar_t* stick_deadzone_max {};
+      dvar_t* stick_deadzone_mode {};
       dvar_t* stick_anti_deadzone {};
       dvar_t* button_deadzone {};
       dvar_t* button_deadzone_hysteresis {};
@@ -103,6 +105,12 @@ namespace Controller
 
     void
     publish_present (const dvars&, bool present) noexcept;
+
+    // Return the deadzone mode selected with gpad_stick_deadzone_mode, or
+    // the default if the value is somehow out of range.
+    //
+    aim::deadzone_mode
+    stick_deadzone_mode (const dvars&) noexcept;
 
     // Return the response curve selected with aim_curve, falling back to
     // the default if the value is somehow out of range.

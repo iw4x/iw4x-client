@@ -230,7 +230,8 @@ namespace Controller
         const deadzone_params p {
           magnitude {read (d.stick_deadzone_min, 0.2f)},
           magnitude {read (d.stick_deadzone_max, 0.01f)},
-          magnitude {read (d.stick_anti_deadzone, 0.0f)}};
+          magnitude {read (d.stick_anti_deadzone, 0.0f)},
+          stick_deadzone_mode (d)};
 
         std::string why;
 
@@ -239,7 +240,8 @@ namespace Controller
 
         return deadzone_params {magnitude {0.2f},
                                 magnitude {0.01f},
-                                magnitude {0.0f}};
+                                magnitude {0.0f},
+                                p.mode};
       }
     }
 
