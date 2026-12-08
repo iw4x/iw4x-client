@@ -27,7 +27,6 @@ namespace Controller
     stream::
     start_reports ()
     {
-      rate_ = driver::haptic_sample_rate;
       block_.resize (driver::haptic_frames_per_report);
 
       const std::chrono::nanoseconds period
@@ -46,15 +45,17 @@ namespace Controller
     stream::
     start_audio ()
     {
-      rate_ = 0;
       block_.clear ();
 
+      // Note that the endpoint's thread can call this before we get to
+      // assign audio_, so don't be tempted to use it in there (that's why
+      // the sample rate is passed in).
+      //
       audio_ = std::make_unique<transport::audio_endpoint> (
         ctx_, device_, hid_.path (),
-        [this] (std::span<frame> f)
+        [this] (std::span<frame> f, uint32_t rate)
         {
-          rate_ = audio_->sample_rate ();
-          mixer_.render (f, rate_);
+          mixer_.render (f, rate);
         });
     }
 
@@ -76,6 +77,9 @@ namespace Controller
                      "USB; falling back to its audio endpoint, which sits behind "
                      "the Windows audio pipeline and lags further behind the game");
 
+        // Make sure the report stream's thread is gone before we start the
+        // audio one, since both of them render from the same mixer.
+        //
         reports_.reset ();
         start_audio ();
       }
@@ -88,7 +92,7 @@ namespace Controller
     produce (std::span<std::byte> out) noexcept
     {
       std::ranges::fill (block_, frame {});
-      mixer_.render (block_, rate_);
+      mixer_.render (block_, driver::haptic_sample_rate);
 
       return driver::encode_dualsense_haptics (block_, counter_, out);
     }

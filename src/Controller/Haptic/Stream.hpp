@@ -69,11 +69,14 @@ namespace Controller
 
       mixer mixer_;
 
-      uint32_t rate_ {0};
-
+      // Only the report stream's thread touches these.
+      //
       std::vector<frame> block_;
       uint8_t counter_ {0};
 
+      // At most one of these is not NULL. Keep them last: their threads use
+      // the other members, so they have to be stopped first.
+      //
       std::unique_ptr<transport::audio_endpoint> audio_;
       std::unique_ptr<transport::report_stream> reports_;
     };

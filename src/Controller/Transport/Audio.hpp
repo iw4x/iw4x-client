@@ -13,7 +13,14 @@ namespace Controller
     class audio_endpoint
     {
     public:
-      using source = std::function<void (std::span<haptic::frame>)>;
+      // Fill the frames to play at the specified sample rate.
+      //
+      // Note that this is called from the endpoint's thread, possibly before
+      // the constructor has even returned. Which is why we hand the source
+      // everything it needs instead of letting it reach back for us.
+      //
+      using source =
+        std::function<void (std::span<haptic::frame>, uint32_t rate)>;
 
       audio_endpoint (const context&, device_id, const std::wstring& hid_path,
                       source);
@@ -23,9 +30,6 @@ namespace Controller
 
       bool
       running () const noexcept {return running_.load (std::memory_order_acquire);}
-
-      uint32_t
-      sample_rate () const noexcept {return rate_.load (std::memory_order_acquire);}
 
       std::string
       status () const;
@@ -39,7 +43,6 @@ namespace Controller
 
       source source_;
 
-      std::atomic<uint32_t> rate_ {0};
       std::atomic<bool> running_ {false};
 
       mutable std::mutex status_mutex_;

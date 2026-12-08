@@ -549,7 +549,7 @@ namespace Controller
           const std::span<haptic::frame> b (frames.data (), count);
 
           std::ranges::fill (b, haptic::frame {});
-          fill (b);
+          fill (b, s.rate);
 
           return place (s, count, b);
         };
@@ -684,8 +684,6 @@ namespace Controller
         ctx.report (severity::info, facility::transport, errc::none,
                     "controller haptics streaming to '" + name + "' (" +
                     s.described + ")");
-
-        rate_.store (s.rate, std::memory_order_release);
 
         DWORD task_index (0);
         HANDLE task (AvSetMmThreadCharacteristicsW (L"Pro Audio", &task_index));
