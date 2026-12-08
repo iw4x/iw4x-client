@@ -47,12 +47,18 @@ namespace Components
       ,"minigun_rumble"
   };
 
+  // Types 5 and 7 are a 32-bit flag and float, respectively.
+  //
+  // Note that the offsets used to be the x86 ones, which on x64 land on the
+  // graph pointers. Those are only set after parsing, so fadeWithDistance and
+  // broadcast always ended up false.
+  //
   const static Game::cspField_t rumbleFields[4] =
   {
-    {"duration", 4, 7},
-    {"range", 8, 7},
-    {"fadeWithDistance", 0x14, 5},
-    {"broadcast", 0x18, 5}
+    {"duration",         offsetof(Game::RumbleInfo, duration),         7},
+    {"range",            offsetof(Game::RumbleInfo, range),            7},
+    {"fadeWithDistance", offsetof(Game::RumbleInfo, fadeWithDistance), 5},
+    {"broadcast",        offsetof(Game::RumbleInfo, broadcast),        5}
   };
 
   Dvar::Var Rumble::cl_debug_rumbles;
@@ -207,14 +213,19 @@ namespace Components
 
       assert(activeRumble->sourceType != Game::RUMBLESOURCE_INVALID);
 
-      if (activeRumble->rumbleInfo->broadcast)
+      // If a rumble is broadcasting, then all the players within its range
+      // feel it (so it needs one; see CG_LoadRumble()). Otherwise, only the
+      // player that it plays on does, and at full strength.
+      //
+      // A position has no such player, so always use the range there.
+      //
+      if (activeRumble->sourceType == Game::RUMBLESOURCE_ENTITY && !activeRumble->rumbleInfo->broadcast)
       {
-        if (activeRumble->sourceType == Game::RUMBLESOURCE_ENTITY && activeRumble->source.entityNum != cg->predictedPlayerState.clientNum)
+        if (activeRumble->source.entityNum != cg->predictedPlayerState.clientNum)
         {
           continue;
         }
 
-        // Don't fade with distance
         scale = 1.f;
       }
       else
