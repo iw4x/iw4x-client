@@ -49,6 +49,11 @@ namespace Controller
       struct entry
       {
         device_connection device;
+
+        // The driver uses the HID device (NULL for XInput), so it must come
+        // after it and thus be destroyed before it. Note that this only helps
+        // with destruction, not assignment (see reconcile() for that).
+        //
         std::unique_ptr<transport::hid_device> hid;
         std::unique_ptr<driver> drv;
       };

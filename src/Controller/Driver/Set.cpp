@@ -94,19 +94,39 @@ namespace Controller
       std::vector<device_connection> current;
       r.for_each ([&current] (const device_connection& d) {current.push_back (d);});
 
-      std::erase_if (entries_, [this, &current] (const entry& e)
+      // Get rid of the drivers whose devices are gone.
+      //
+      // Note that we have to destroy the driver before its device since the
+      // driver may well have a thread that is still using it. And we have to
+      // do it by hand: erase_if() would move-assign the remaining entries over
+      // the removed ones member by member, which frees the device first. Say
+      // you have two controllers and unplug the first one.
+      //
+      // @@ Perhaps entry should just be made non-assignable so that this
+      //    cannot sneak back in.
+      //
+      for (auto i (entries_.begin ()); i != entries_.end (); )
       {
-        const bool gone (
-          std::ranges::none_of (current,
-                                [&e] (const device_connection& d) {return d.id == e.device.id;}));
+        const entry& e (*i);
 
-        if (gone)
-          ctx_.report (severity::info, facility::driver, errc::none, e.device.id,
-                       std::string ("driver released: ") +
-                       to_string (e.device.identity.family));
+        if (std::ranges::any_of (current,
+                                 [&e] (const device_connection& d)
+                                 {
+                                   return d.id == e.device.id;
+                                 }))
+        {
+          ++i;
+          continue;
+        }
 
-        return gone;
-      });
+        ctx_.report (severity::info, facility::driver, errc::none, e.device.id,
+                     std::string ("driver released: ") +
+                     to_string (e.device.identity.family));
+
+        i->drv.reset ();
+        i->hid.reset ();
+        i = entries_.erase (i);
+      }
 
       for (device_connection& d: current)
       {
