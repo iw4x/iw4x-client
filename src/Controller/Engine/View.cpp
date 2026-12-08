@@ -110,6 +110,7 @@ namespace Controller
           static_cast<float> (read (d.accel_enabled, true)),
           static_cast<float> (read (d.graph_enabled, true)),
           static_cast<float> (read (d.graph_index, 3)),
+          static_cast<float> (read (d.curve, 0)),
         };
 
         size_t h (0);
@@ -279,6 +280,7 @@ namespace Controller
         s.graph_knots = read_engine_graph (read (dvars_.graph_index, 3));
 
       s.graph_monotonic = false;
+      s.curve = aim_curve (dvars_);
 
       std::string why;
       std::optional<aim_calibration> cal (aim_calibration::make (s, why));

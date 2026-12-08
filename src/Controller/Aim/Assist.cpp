@@ -40,12 +40,8 @@ namespace Controller
 
       const stick_vector v (in.look);
 
-      const float deflection (
-        std::clamp (std::sqrt (v.x * v.x + v.y * v.y), 0.0f, 1.0f));
-
-      const float response (cfg_.graph != nullptr
-                            ? cfg_.graph->evaluate (deflection)
-                            : 1.0f);
+      const float response (
+        gain (cfg_.curve, cfg_.graph, std::sqrt (v.x * v.x + v.y * v.y)));
 
       stick_vector adjusted {v.x * response, v.y * response};
 
