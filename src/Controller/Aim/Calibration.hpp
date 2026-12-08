@@ -20,6 +20,7 @@ namespace Controller
       turn_integrator::limits accel;
       std::optional<std::vector<knot>> graph_knots;
       bool graph_monotonic {true};
+      response_curve curve;
     };
 
     class aim_calibration
@@ -38,6 +39,7 @@ namespace Controller
       aim_profile ads_;
       turn_integrator::limits accel_;
       std::optional<aim_graph> graph_;
+      response_curve curve_;
     };
   }
 }

@@ -6,6 +6,7 @@
 #include "Types.hpp"
 #include "Deadzone.hpp"
 #include "Graph.hpp"
+#include "Curve.hpp"
 #include "Integrator.hpp"
 #include "../Sample/Axis.hpp"
 
@@ -50,6 +51,7 @@ namespace Controller
         aim_profile ads;
         turn_integrator::limits accel;
         const aim_graph* graph {nullptr};
+        response_curve curve;
       };
 
       explicit

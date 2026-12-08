@@ -31,6 +31,7 @@ namespace Controller
     using Game::Dvar_RegisterBool;
     using Game::Dvar_RegisterFloat;
     using Game::Dvar_RegisterInt;
+    using Game::Dvar_RegisterEnum;
     using Game::Dvar_RegisterString;
     using Game::Dvar_FindVar;
     using Game::Dvar_SetBool;

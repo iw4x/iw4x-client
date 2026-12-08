@@ -59,6 +59,7 @@ namespace Controller
       c.ads_ = s.ads;
       c.accel_ = s.accel;
       c.graph_ = std::move (graph);
+      c.curve_ = s.curve;
       return c;
     }
 
@@ -66,7 +67,7 @@ namespace Controller
     aim_calibration::
     processor_config () const noexcept
     {
-      return {hip_, ads_, accel_, graph_ ? &*graph_ : nullptr};
+      return {hip_, ads_, accel_, graph_ ? &*graph_ : nullptr, curve_};
     }
   }
 }

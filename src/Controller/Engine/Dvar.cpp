@@ -2,6 +2,7 @@
 
 #include "../Types.hpp"
 
+#include <array>
 #include <initializer_list>
 
 namespace Controller
@@ -17,6 +18,65 @@ namespace Controller
 
     namespace
     {
+      using aim::curve_mode;
+      using aim::curve_shape;
+
+      struct curve_value
+      {
+        const char* name;
+        aim::response_curve curve;
+      };
+
+      // The aim_curve values. We offer each shape in both modes and label
+      // them after where the mode comes from (iw4x for gain, ds4 for
+      // magnitude), since that's how players tend to think about it.
+      //
+      // Note that the value is persisted as an index so only ever append
+      // here. Reordering will silently switch everyone to a different curve.
+      //
+      // @@ We still don't know for sure how the stock engine applies its
+      //    graphs. The graph files themselves look like output curves (0 to
+      //    1), so perhaps it's graph (ds4) that matches stock and the default
+      //    should be that instead. Needs a look at the binary.
+      //
+      constexpr curve_value curve_values[] {
+        {"graph (iw4x)", {curve_shape::graph, curve_mode::gain}},
+        {"graph (ds4)", {curve_shape::graph, curve_mode::magnitude}},
+        {"linear (iw4x)", {curve_shape::linear, curve_mode::gain}},
+        {"linear (ds4)", {curve_shape::linear, curve_mode::magnitude}},
+        {"enhanced precision (iw4x)",
+         {curve_shape::enhanced_precision, curve_mode::gain}},
+        {"enhanced precision (ds4)",
+         {curve_shape::enhanced_precision, curve_mode::magnitude}},
+        {"quadratic (iw4x)", {curve_shape::quadratic, curve_mode::gain}},
+        {"quadratic (ds4)", {curve_shape::quadratic, curve_mode::magnitude}},
+        {"cubic (iw4x)", {curve_shape::cubic, curve_mode::gain}},
+        {"cubic (ds4)", {curve_shape::cubic, curve_mode::magnitude}},
+        {"ease-out quadratic (iw4x)",
+         {curve_shape::ease_out_quadratic, curve_mode::gain}},
+        {"ease-out quadratic (ds4)",
+         {curve_shape::ease_out_quadratic, curve_mode::magnitude}},
+        {"ease-out cubic (iw4x)",
+         {curve_shape::ease_out_cubic, curve_mode::gain}},
+        {"ease-out cubic (ds4)",
+         {curve_shape::ease_out_cubic, curve_mode::magnitude}},
+      };
+
+      // Same names in the null-terminated form the engine wants for an enum
+      // dvar. Note that the engine holds on to the pointer so this has to
+      // outlive the dvar (hence static storage).
+      //
+      constinit std::array<const char*, std::size (curve_values) + 1>
+      curve_names ([]
+      {
+        std::array<const char*, std::size (curve_values) + 1> r {};
+
+        for (size_t i (0); i != std::size (curve_values); ++i)
+          r[i] = curve_values[i].name;
+
+        return r;
+      } ());
+
       void
       player_settings (std::initializer_list<dvar_t*> settings) noexcept
       {
@@ -223,6 +283,12 @@ namespace Controller
         "Use the aim graph to shape view input");
       d.graph_index = Dvar_RegisterInt (
         "aim_input_graph_index", 3, 0, 3, DVAR_ARCHIVE, "Which aim graph to use");
+      d.curve = Dvar_RegisterEnum (
+        "aim_curve", curve_names.data (), 0, DVAR_ARCHIVE,
+        "Stick response curve. An iw4x curve scales the stick by f(m), as the "
+        "engine applies its input graphs, and a ds4 curve sets the stick's "
+        "magnitude to f(m), as DS4Windows does. The graph curves use "
+        "aim_input_graph_index");
       d.scale_view_axis = Dvar_RegisterBool (
         "aim_scale_view_axis", true, DVAR_ARCHIVE,
         "Scale the view axes by the dominant axis");
@@ -305,6 +371,7 @@ namespace Controller
                         d.accel_rate,
                         d.graph_enabled,
                         d.graph_index,
+                        d.curve,
                         d.scale_view_axis,
                         d.slowdown_enabled,
                         d.gpad_slowdown_enabled,
@@ -317,6 +384,16 @@ namespace Controller
     {
       if (d.present != nullptr && d.present->current.enabled != present)
         Dvar_SetBool (d.present, present);
+    }
+
+    aim::response_curve
+    aim_curve (const dvars& d) noexcept
+    {
+      const int i (read (d.curve, 0));
+
+      return i >= 0 && static_cast<size_t> (i) < std::size (curve_values)
+        ? curve_values[i].curve
+        : curve_values[0].curve;
     }
 
     void
