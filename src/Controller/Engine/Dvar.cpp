@@ -213,6 +213,14 @@ namespace Controller
         "gpad_sticksConfig", "thumbstick_default", DVAR_ARCHIVE,
         "Game pad stick configuration");
 
+      // This one is opt-in since plenty of players sprint straight out of the
+      // sight on purpose, and they would be rather surprised to find their
+      // click eaten.
+      //
+      d.ads_sprint_lock = Dvar_RegisterBool (
+        "gpad_ads_sprint_lock", false, DVAR_ARCHIVE,
+        "Ignore a stick click bound to sprint while aiming down sight");
+
       d.menu_scroll_delay_first = Dvar_RegisterInt (
         "gpad_menu_scroll_delay_first", 420, 0, 1000, DVAR_ARCHIVE,
         "Menu scroll key-repeat delay, for the first repeat, in milliseconds");
@@ -351,6 +359,7 @@ namespace Controller
                         d.stick_pressed_hysteresis,
                         d.buttons_config,
                         d.sticks_config,
+                        d.ads_sprint_lock,
                         d.menu_scroll_delay_first,
                         d.menu_scroll_delay_rest,
                         d.menu_scroll_delay_min,
