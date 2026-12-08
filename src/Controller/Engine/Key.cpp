@@ -375,7 +375,8 @@ namespace Controller
       aim::deadzone_params dz {
         aim::magnitude {read (dvars_.stick_deadzone_min, 0.2f)},
         aim::magnitude {read (dvars_.stick_deadzone_max, 0.01f)},
-        aim::magnitude {read (dvars_.stick_anti_deadzone, 0.0f)}};
+        aim::magnitude {read (dvars_.stick_anti_deadzone, 0.0f)},
+        stick_deadzone_mode (dvars_)};
 
       std::string why;
 
@@ -391,7 +392,8 @@ namespace Controller
 
         dz = aim::deadzone_params {aim::magnitude {0.2f},
                                    aim::magnitude {0.01f},
-                                   aim::magnitude {0.0f}};
+                                   aim::magnitude {0.0f},
+                                   dz.mode};
       }
 
       const stick_vector left (
