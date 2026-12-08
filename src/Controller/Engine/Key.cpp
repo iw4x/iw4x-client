@@ -23,6 +23,17 @@ namespace Controller
 
       constexpr unsigned ads_sprint_hold {600};
 
+      constexpr char ads_command[] {"+speed_throw"};
+
+      // How far up the sight has to be for us to consider the player aiming.
+      // A held or toggled sight settles at 1 while a released one starts to
+      // drop straight away, so a click right after letting go still sprints.
+      //
+      // @@ 0.99 is a guess. Maybe some weapon's sight never quite makes it to
+      //    1, in which case the lock would quietly do nothing.
+      //
+      constexpr float ads_engaged {0.99f};
+
       struct button_key
       {
         button physical;
@@ -236,6 +247,51 @@ namespace Controller
         const AimAssistGlobals& aa (aaGlobArray[local_client]);
 
         return aa.initialized ? aa.adsLerp : 0.0f;
+      }
+
+      // Return true if a controller key bound to ADS is held.
+      //
+      // Note that this is what the player is asking for, not what the weapon
+      // is doing. The sight may well still be on its way up, and we want the
+      // lock in place by the time it gets there.
+      //
+      // Note also that we only look at the controller keys. Input is either
+      // the controller or the keyboard and mouse, never both at once. Some
+      // players would like to mix them, but between aim assist being up for
+      // grabs and the other edge cases that brings, the answer is no for now.
+      // If that ever changes, then the mouse's ADS key belongs here too.
+      //
+      bool
+      ads_key_held () noexcept
+      {
+        const PlayerKeyState& ks (playerKeys[local_client]);
+
+        for (const engine_key k: mapping::keys ())
+        {
+          if (ks.keys[static_cast<int> (k)].down != 0 &&
+              command_is (command_for (k), ads_command))
+            return true;
+        }
+
+        return false;
+      }
+
+      // Return true if the player is aiming down sight. They can either hold
+      // ADS or toggle it (+toggleads_throw), and the latter leaves no key down
+      // for us to look at. So for that we go by how far up the sight is.
+      //
+      bool
+      aiming () noexcept
+      {
+        // Nobody is getting into a gunfight in a menu, and the bind menu in
+        // particular needs the very click that it is capturing. Note also that
+        // adsLerp is frozen while a menu is up, so it could well be reporting
+        // an aim that is long gone.
+        //
+        if (Key_IsCatcherActive (local_client, KEYCATCH_UI))
+          return false;
+
+        return ads_key_held () || ads_lerp () >= ads_engaged;
       }
     }
 
@@ -468,6 +524,9 @@ namespace Controller
 
         if (now && !was)
         {
+          if (swallow_stick_click (m.physical, m.key))
+            continue;
+
           deferred_.set (m.physical, false);
           pressed_at_[index] = time;
 
@@ -477,6 +536,12 @@ namespace Controller
           emit_button (m.key, key_event::repeated, time);
         else if (!now && was)
         {
+          if (swallowed_.down (m.physical))
+          {
+            swallowed_.set (m.physical, false);
+            continue;
+          }
+
           if (defers_release (m.key))
           {
             released_at_[index] = time;
@@ -505,6 +570,41 @@ namespace Controller
             emit_button (m.key, key_event::repeated, time);
         }
       }
+    }
+
+    bool
+    key_dispatcher::
+    swallow_stick_click (button b, engine_key k) noexcept
+    {
+      // A thumb that is busy aiming tends to press the click under it by
+      // accident, and sprint then drops the sight, which can easily cost the
+      // player the fight. So, if they asked for it, we ignore a stick click
+      // bound to sprint while they are aiming. Whatever else a stick click
+      // may be bound to (stance, jump, etc) we leave alone.
+      //
+      if (b != button::l3 && b != button::r3)
+        return false;
+
+      if (!read (dvars_.ads_sprint_lock, false))
+        return false;
+
+      // If we are still holding back the release of an earlier press, then
+      // as far as the game is concerned the button is down. Swallowing this
+      // press would leave that release hanging, so let it through.
+      //
+      if (deferred_.down (b))
+        return false;
+
+      if (!is_sprint (command_for (k)) || !aiming ())
+        return false;
+
+      // Whatever became of the click, the player did touch the controller.
+      // So keep the glyphs from flipping over to the keyboard.
+      //
+      set_in_use (true);
+
+      swallowed_.set (b, true);
+      return true;
     }
 
     void
@@ -746,6 +846,7 @@ namespace Controller
 
       buttons_ = button_set ();
       deferred_ = button_set ();
+      swallowed_ = button_set ();
       trigger_held_ = {};
       ads_lerp_ = 0.0f;
       ads_lowering_ = false;
