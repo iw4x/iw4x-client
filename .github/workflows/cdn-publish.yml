@@ -1,0 +1,142 @@
+name: CDN publish
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Name of the artifact with the client's files.
+        required: true
+        type: string
+      build:
+        description: Name of the build on the CDN.
+        required: true
+        type: string
+      version:
+        description: Version that Xi shows for the build. Defaults to r<commit count>.
+        required: false
+        type: string
+        default: ""
+      channel:
+        description: Channel to point at the build, if any.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      CDN_SSH_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.build }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CDN_URL: https://cdn.iw4x.io/
+      CDN_HOST: ${{ vars.CDN_HOST }}
+      CDN_PORT: ${{ vars.CDN_PORT }}
+      CDN_USER: ${{ vars.CDN_USER }}
+      CDN_ROOT: ${{ vars.CDN_ROOT }}
+      BUILD: ${{ inputs.build }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - name: Check out files
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: binaries
+
+      - name: Set up SSH
+        env:
+          CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
+          CDN_KNOWN_HOSTS: ${{ vars.CDN_KNOWN_HOSTS }}
+        run: |
+          for v in CDN_HOST CDN_USER CDN_ROOT CDN_SSH_KEY CDN_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is not set"
+              exit 1
+            fi
+          done
+
+          d="$RUNNER_TEMP/ssh"
+          mkdir -m 700 "$d"
+          (umask 077 && printf '%s\n' "$CDN_SSH_KEY" | sed '/^[[:space:]]*$/d' > "$d/key")
+          printf '%s\n' "$CDN_KNOWN_HOSTS" > "$d/known_hosts"
+
+          echo "RSYNC_RSH=ssh -p ${CDN_PORT:-22} -i $d/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$d/known_hosts" >> "$GITHUB_ENV"
+
+      - name: Stage the build
+        env:
+          ARTIFACT: ${{ inputs.artifact }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$BUILD" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$BUILD" = . ] || [ "$BUILD" = .. ]; then
+            echo "::error::Invalid build name $BUILD"
+            exit 1
+          fi
+
+          if [ -n "$CHANNEL" ] && [[ ! "$CHANNEL" =~ ^(devel|nightly|stable)$ ]]; then
+            echo "::error::Invalid channel $CHANNEL"
+            exit 1
+          fi
+
+          version="${VERSION:-r$(git rev-list --count HEAD)}"
+          files='[]'
+
+          for f in iw4x.dll sentry-crash.exe sentry-wer.dll; do
+            p="binaries/$f"
+
+            if [ ! -f "$p" ] || [ -L "$p" ]; then
+              echo "::error::$f is missing from $ARTIFACT"
+              exit 1
+            fi
+
+            sha256="$(sha256sum "$p" | cut -d ' ' -f 1)"
+            size="$(stat -c %s "$p")"
+
+            mkdir -p "objects/objects/${sha256:0:2}"
+            cp "$p" "objects/objects/${sha256:0:2}/$sha256"
+
+            files="$(jq -c --arg path "$f" --argjson size "$size" --arg sha256 "$sha256" \
+              '. + [{path: $path, size: $size, sha256: $sha256}]' <<< "$files")"
+          done
+
+          mkdir -p manifests/components/client/builds
+          m="manifests/components/client/builds/$BUILD.json"
+
+          jq -n \
+            --arg version "$version" \
+            --arg commit "$GITHUB_SHA" \
+            --arg created "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+            --argjson files "$files" \
+            '{format: 1, component: "client", version: $version, commit: $commit,
+              created: $created, files: $files, moves: [], removes: []}' > "$m"
+
+          if [ -n "$CHANNEL" ]; then
+            cp "$m" "manifests/components/client/$CHANNEL.json"
+          fi
+
+          cat "$m"
+
+      - name: Upload objects
+        run: |
+          rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
+            --ignore-existing --itemize-changes \
+            objects/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
+
+      - name: Upload manifests
+        run: |
+          rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
+            --ignore-times --itemize-changes \
+            manifests/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
+
+          echo "Published ${CDN_URL}components/client/builds/$BUILD.json${CHANNEL:+ to $CHANNEL}" >> "$GITHUB_STEP_SUMMARY"
