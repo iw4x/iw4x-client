@@ -1,0 +1,158 @@
+name: Promote
+
+on:
+  release:
+    types:
+      - prereleased
+      - released
+
+concurrency:
+  group: cdn-client-promote
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    name: Promote ${{ github.event.release.tag_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CDN_URL: https://cdn.iw4x.io/
+      CDN_HOST: ${{ vars.CDN_HOST }}
+      CDN_PORT: ${{ vars.CDN_PORT }}
+      CDN_USER: ${{ vars.CDN_USER }}
+      CDN_ROOT: ${{ vars.CDN_ROOT }}
+      TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - name: Check out files
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Set up SSH
+        env:
+          CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
+          CDN_KNOWN_HOSTS: ${{ vars.CDN_KNOWN_HOSTS }}
+        run: |
+          for v in CDN_HOST CDN_USER CDN_ROOT CDN_SSH_KEY CDN_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is not set"
+              exit 1
+            fi
+          done
+
+          d="$RUNNER_TEMP/ssh"
+          mkdir -m 700 "$d"
+          (umask 077 && printf '%s\n' "$CDN_SSH_KEY" | sed '/^[[:space:]]*$/d' > "$d/key")
+          printf '%s\n' "$CDN_KNOWN_HOSTS" > "$d/known_hosts"
+
+          echo "RSYNC_RSH=ssh -p ${CDN_PORT:-22} -i $d/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$d/known_hosts" >> "$GITHUB_ENV"
+
+      - name: Promote
+        run: |
+          get ()
+          {
+            local code
+            code="$(curl --silent --show-error --user-agent iw4x-client-ci \
+              --output "$2" --write-out '%{http_code}' \
+              "$CDN_URL$1?nocache=$(date +%s%N)")"
+
+            case "$code" in
+              200) return 0 ;;
+              404) return 1 ;;
+              *)   echo "::error::$CDN_URL$1 answered HTTP $code"; exit 1 ;;
+            esac
+          }
+
+          for i in $(seq 60); do
+            get "components/client/builds/$TAG.json" build.json && break
+
+            if [ "$i" -eq 60 ]; then
+              echo "::error::No build $TAG on the CDN"
+              exit 1
+            fi
+
+            echo "Waiting for build $TAG"
+            sleep 30
+          done
+
+          commit="$(jq -r '.commit // empty' build.json)"
+          version="$(jq -r .version build.json)"
+
+          channels=(nightly)
+          if [ "$PRERELEASE" != true ]; then
+            channels=(stable nightly)
+          fi
+
+          mkdir -p manifests/components/client
+
+          for ch in "${channels[@]}"; do
+            if [ "$ch" = nightly ] && get components/client/nightly.json current.json; then
+              current="$(jq -r '.commit // empty' current.json)"
+
+              if [ -n "$commit" ] && [ -n "$current" ] && [ "$current" != "$commit" ]; then
+                rc=0
+                git merge-base --is-ancestor "$commit" "$current" || rc=$?
+
+                case "$rc" in
+                  0)
+                    echo "nightly already has newer $(jq -r .version current.json), leaving it" | tee -a "$GITHUB_STEP_SUMMARY"
+                    continue
+                    ;;
+                  1) ;;
+                  *)
+                    echo "::error::git merge-base failed with code $rc"
+                    exit 1
+                    ;;
+                esac
+              fi
+            fi
+
+            cp build.json "manifests/components/client/$ch.json"
+            echo "Promoted $TAG to $ch" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+          if [ -z "$(ls manifests/components/client)" ]; then
+            exit 0
+          fi
+
+          rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
+            --ignore-times --itemize-changes \
+            manifests/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
+
+          if [ "$PRERELEASE" = true ]; then
+            exit 0
+          fi
+
+          if ! get components/client/stable.history.json history.json; then
+            echo '{"format": 1, "component": "client", "channel": "stable", "releases": []}' > history.json
+          fi
+
+          if ! jq -e '.format == 1 and .component == "client" and .channel == "stable" and (.releases | type == "array")' history.json > /dev/null; then
+            echo "::error::Unexpected stable.history.json"
+            exit 1
+          fi
+
+          if [ "$(jq -r '.releases[-1].build // empty' history.json)" = "$TAG" ]; then
+            exit 0
+          fi
+
+          mkdir -p history/components/client
+
+          jq \
+            --arg build "$TAG" \
+            --arg version "$version" \
+            --arg commit "$commit" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+            '.releases += [{build: $build, version: $version, date: $date}
+                           + (if $commit != "" then {commit: $commit} else {} end)]' \
+            history.json > history/components/client/stable.history.json
+
+          rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
+            --ignore-times --itemize-changes \
+            history/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
