@@ -127,3 +127,15 @@ jobs:
           draft: true
           omitBodyDuringUpdate: true
           omitDraftDuringUpdate: true
+
+  publish:
+    name: Publish to the CDN
+    needs:
+      - build-release
+    uses: ./.github/workflows/cdn-publish.yml
+    with:
+      artifact: iw4x-release
+      build: ${{ github.ref_name }}
+      version: ${{ github.ref_name }}
+    secrets:
+      CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
