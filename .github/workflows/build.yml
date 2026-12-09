@@ -99,3 +99,18 @@ jobs:
             build/mingw/bin/x64/${{ matrix.configuration }}/iw4x.dll
             build/mingw/bin/x64/${{ matrix.configuration }}/sentry-crash.exe
             build/mingw/bin/x64/${{ matrix.configuration }}/sentry-wer.dll
+
+  publish:
+    name: Publish to the CDN
+    if: github.event_name == 'push'
+    needs: build
+    concurrency:
+      group: cdn-client-devel
+      cancel-in-progress: false
+    uses: ./.github/workflows/cdn-publish.yml
+    with:
+      artifact: Release binaries
+      build: ${{ github.sha }}
+      channel: devel
+    secrets:
+      CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
