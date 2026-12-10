@@ -1,0 +1,87 @@
+name: CDN history
+description: >-
+  Add a build to a channel's history on the CDN, the list of the builds the
+  channel has pointed at, oldest first, which is what Xi installs from and
+  offers to go back to. Expects the job's CDN_URL, CDN_HOST, CDN_USER,
+  CDN_ROOT and RSYNC_RSH (see the Set up SSH steps).
+
+inputs:
+  component:
+    description: Component on the CDN.
+    required: true
+  channel:
+    description: Channel that now points at the build.
+    required: true
+  build:
+    description: Name of the build on the CDN.
+    required: true
+  version:
+    description: Version that Xi shows for the build.
+    required: true
+  commit:
+    description: Commit of the build, if known.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Add ${{ inputs.build }} to the ${{ inputs.channel }} history
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+        CHANNEL: ${{ inputs.channel }}
+        BUILD: ${{ inputs.build }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        set -euo pipefail
+
+        p="components/$COMPONENT/$CHANNEL.history.json"
+        d="$RUNNER_TEMP/cdn-history"
+        mkdir -p "$d/out/components/$COMPONENT"
+
+        code="$(curl --silent --show-error --user-agent cdn-history \
+          --output "$d/history.json" --write-out '%{http_code}' \
+          "$CDN_URL$p?nocache=$(date +%s%N)")"
+
+        case "$code" in
+          200) ;;
+          404)
+            jq -n --arg c "$COMPONENT" --arg ch "$CHANNEL" \
+              '{format: 1, component: $c, channel: $ch, releases: []}' \
+              > "$d/history.json"
+            ;;
+          *)
+            echo "::error::$CDN_URL$p answered HTTP $code"
+            exit 1
+            ;;
+        esac
+
+        if ! jq -e --arg c "$COMPONENT" --arg ch "$CHANNEL" \
+            '.format == 1 and .component == $c and .channel == $ch and
+             (.releases | type == "array")' "$d/history.json" > /dev/null; then
+          echo "::error::Unexpected $p"
+          exit 1
+        fi
+
+        if [ "$(jq -r '.releases[-1].build // empty' "$d/history.json")" = "$BUILD" ]; then
+          echo "$BUILD is already the latest in $p"
+          exit 0
+        fi
+
+        jq \
+          --arg build "$BUILD" \
+          --arg version "$VERSION" \
+          --arg commit "$COMMIT" \
+          --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
+          '.releases += [{build: $build, version: $version, date: $date}
+                         + (if $commit != "" then {commit: $commit} else {} end)]' \
+          "$d/history.json" > "$d/out/$p"
+
+        rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
+          --ignore-times --itemize-changes \
+          "$d/out/" "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
+
+        rm -rf "$d"
+        echo "Added $BUILD to ${CDN_URL}$p" >> "$GITHUB_STEP_SUMMARY"

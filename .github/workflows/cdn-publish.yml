@@ -75,6 +75,7 @@ jobs:
           echo "RSYNC_RSH=ssh -p ${CDN_PORT:-22} -i $d/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$d/known_hosts" >> "$GITHUB_ENV"
 
       - name: Stage the build
+        id: stage
         env:
           ARTIFACT: ${{ inputs.artifact }}
           VERSION: ${{ inputs.version }}
@@ -90,6 +91,7 @@ jobs:
           fi
 
           version="${VERSION:-r$(git rev-list --count HEAD)}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           files='[]'
 
           for f in iw4x.dll sentry-crash.exe sentry-wer.dll; do
@@ -140,3 +142,13 @@ jobs:
             manifests/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
 
           echo "Published ${CDN_URL}components/client/builds/$BUILD.json${CHANNEL:+ to $CHANNEL}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Add to the channel's history
+        if: inputs.channel != ''
+        uses: ./.github/actions/cdn-history
+        with:
+          component: client
+          channel: ${{ inputs.channel }}
+          build: ${{ inputs.build }}
+          version: ${{ steps.stage.outputs.version }}
+          commit: ${{ github.sha }}

@@ -54,6 +54,7 @@ jobs:
           echo "RSYNC_RSH=ssh -p ${CDN_PORT:-22} -i $d/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$d/known_hosts" >> "$GITHUB_ENV"
 
       - name: Promote
+        id: promote
         run: |
           get ()
           {
@@ -83,6 +84,9 @@ jobs:
 
           commit="$(jq -r '.commit // empty' build.json)"
           version="$(jq -r .version build.json)"
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
           channels=(nightly)
           if [ "$PRERELEASE" != true ]; then
@@ -114,6 +118,7 @@ jobs:
             fi
 
             cp build.json "manifests/components/client/$ch.json"
+            echo "$ch=true" >> "$GITHUB_OUTPUT"
             echo "Promoted $TAG to $ch" | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
@@ -125,34 +130,22 @@ jobs:
             --ignore-times --itemize-changes \
             manifests/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
 
-          if [ "$PRERELEASE" = true ]; then
-            exit 0
-          fi
+      - name: Add to the stable history
+        if: steps.promote.outputs.stable == 'true'
+        uses: ./.github/actions/cdn-history
+        with:
+          component: client
+          channel: stable
+          build: ${{ env.TAG }}
+          version: ${{ steps.promote.outputs.version }}
+          commit: ${{ steps.promote.outputs.commit }}
 
-          if ! get components/client/stable.history.json history.json; then
-            echo '{"format": 1, "component": "client", "channel": "stable", "releases": []}' > history.json
-          fi
-
-          if ! jq -e '.format == 1 and .component == "client" and .channel == "stable" and (.releases | type == "array")' history.json > /dev/null; then
-            echo "::error::Unexpected stable.history.json"
-            exit 1
-          fi
-
-          if [ "$(jq -r '.releases[-1].build // empty' history.json)" = "$TAG" ]; then
-            exit 0
-          fi
-
-          mkdir -p history/components/client
-
-          jq \
-            --arg build "$TAG" \
-            --arg version "$version" \
-            --arg commit "$commit" \
-            --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
-            '.releases += [{build: $build, version: $version, date: $date}
-                           + (if $commit != "" then {commit: $commit} else {} end)]' \
-            history.json > history/components/client/stable.history.json
-
-          rsync --recursive --times --omit-dir-times --chmod=D755,F644 \
-            --ignore-times --itemize-changes \
-            history/ "$CDN_USER@$CDN_HOST:$CDN_ROOT/"
+      - name: Add to the nightly history
+        if: steps.promote.outputs.nightly == 'true'
+        uses: ./.github/actions/cdn-history
+        with:
+          component: client
+          channel: nightly
+          build: ${{ env.TAG }}
+          version: ${{ steps.promote.outputs.version }}
+          commit: ${{ steps.promote.outputs.commit }}
