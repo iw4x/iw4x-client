@@ -97,7 +97,7 @@ namespace Components
     Scheduler::Once([]
     {
       UIDlTimeLeft.set(Utils::String::FormatTimeSpan(0));
-      UIDlProgress.set("(0/0) %");
+      UIDlProgress.set("Fetching file list");
       UIDlTransRate.set("0.0 MB/s");
     }, Scheduler::Pipeline::MAIN);
 
@@ -220,6 +220,11 @@ namespace Components
 
     if (Utils::IO::FileExists(path))
     {
+      Scheduler::Once([name = file.name]
+      {
+        UIDlProgress.set(std::format("Checking {}", name));
+      }, Scheduler::Pipeline::MAIN);
+
       auto data = Utils::IO::ReadFile(path);
       if (data.size() == file.size && Utils::String::DumpHex(Utils::Cryptography::SHA256::Compute(data), "") == file.hash)
       {
@@ -292,6 +297,11 @@ namespace Components
     fDownload.receivedBytes = 0;
 
     Utils::String::Replace(url, " ", "%20");
+
+    Scheduler::Once([name = file.name]
+    {
+      UIDlProgress.set(std::format("Requesting {}", name));
+    }, Scheduler::Pipeline::MAIN);
 
     download->valid_ = true;
 
