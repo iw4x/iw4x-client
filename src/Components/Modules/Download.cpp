@@ -228,7 +228,7 @@ namespace Components
       auto data = Utils::IO::ReadFile(path);
       if (data.size() == file.size && Utils::String::DumpHex(Utils::Cryptography::SHA256::Compute(data), "") == file.hash)
       {
-        download->totalBytes_ += file.size;
+        download->downBytes_ += file.size;
         return true;
       }
     }
