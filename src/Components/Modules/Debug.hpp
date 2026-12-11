@@ -7,6 +7,9 @@ namespace Components
   public:
     Debug();
 
+    static void G_DebugLine(const float* start, const float* end, const float* color, bool depthTest, int duration);
+    static void G_AddDebugString(const float* xyz, const float* color, float scale, const char* text, int duration);
+
   private:
     static const Game::dvar_t* DebugOverlay;
     static const Game::dvar_t* BugName;

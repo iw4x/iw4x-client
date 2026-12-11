@@ -223,6 +223,17 @@ namespace Game
   RB_DrawCursor_t RB_DrawCursor = RB_DrawCursor_t(0x14004DEA0);
   RB_DrawChar_t RB_DrawChar = RB_DrawChar_t(0x14004DDF0);
   RB_DrawStretchPicRotate_t RB_DrawStretchPicRotate = RB_DrawStretchPicRotate_t(0x1400481A0);
+  RB_DrawLines3D_t RB_DrawLines3D = RB_DrawLines3D_t(0x14004CDB0);
+  RB_DrawTextInSpace_t RB_DrawTextInSpace = RB_DrawTextInSpace_t(0x14004F440);
+  RB_EndTessSurface_t RB_EndTessSurface = RB_EndTessSurface_t(0x14003A790);
+  R_Set3D_t R_Set3D = R_Set3D_t(0x140067410);
+
+  GfxCmdBufSourceState* gfxCmdBufSourceState = reinterpret_cast<GfxCmdBufSourceState*>(0x148F0B8A0);
+  unsigned int* tessVertexCount = reinterpret_cast<unsigned int*>(0x1491390EC);
+
+  Material** rgp_lineMaterial = reinterpret_cast<Material**>(0x148CCA570);
+  Material** rgp_lineMaterialNoDepth = reinterpret_cast<Material**>(0x148CCA578);
+  Font_s** backEnd_debugFont = reinterpret_cast<Font_s**>(0x148F0E790);
 
   R_NormalizedTextScale_t R_NormalizedTextScale = R_NormalizedTextScale_t(0x14001A9E0);
 

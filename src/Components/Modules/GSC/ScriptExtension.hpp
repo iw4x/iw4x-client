@@ -27,5 +27,6 @@ namespace Components::GSC
     static void SetReplacedPos(const char* what, const char* with);
 
     static void AddFunctions();
+    static void AddDebugFunctions();
   };
 }

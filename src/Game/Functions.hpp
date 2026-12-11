@@ -920,6 +920,30 @@ namespace Game
   typedef void(*RB_DrawStretchPicRotate_t)(Material* material, float x, float y, float w, float h, float s0, float t0, float s1, float t1, float sinAngle, float cosAngle, unsigned int color);
   extern RB_DrawStretchPicRotate_t RB_DrawStretchPicRotate;
 
+  // Draw count lines, each a pair of vertices, width pixels wide. Note that
+  // x64 drops the depth test argument of x86 and always draws with
+  // rgp_lineMaterial.
+  //
+  typedef void(*RB_DrawLines3D_t)(int count, int width, const GfxPointVertex* verts);
+  extern RB_DrawLines3D_t RB_DrawLines3D;
+  typedef void(*RB_DrawTextInSpace_t)(const char* text, Font_s* font, const float* org, const float* xPixelStep, const float* yPixelStep, unsigned int color);
+  extern RB_DrawTextInSpace_t RB_DrawTextInSpace;
+  typedef void(*RB_EndTessSurface_t)();
+  extern RB_EndTessSurface_t RB_EndTessSurface;
+  typedef void(*R_Set3D_t)(GfxCmdBufSourceState* source);
+  extern R_Set3D_t R_Set3D;
+
+  extern GfxCmdBufSourceState* gfxCmdBufSourceState;
+  extern unsigned int* tessVertexCount;
+
+  // The renderer's line materials ($line and $line_nodepth) and the font of
+  // the backend's debug strings. x64 keeps loading all three but only uses
+  // $line.
+  //
+  extern Material** rgp_lineMaterial;
+  extern Material** rgp_lineMaterialNoDepth;
+  extern Font_s** backEnd_debugFont;
+
   // The pulse effect of DrawText2D(). The letters type in one after another
   // with a random letter at the end, and later decay away at random times.
   //

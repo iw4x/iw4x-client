@@ -1,3 +1,4 @@
+#include <Components/Modules/Debug.hpp>
 #include <Components/Modules/Events.hpp>
 
 #include "ScriptExtension.hpp"
@@ -132,11 +133,82 @@ namespace Components::GSC
         Logger::Print(Game::level->scriptPrintChannel, "{}", str);
       }
     });
+
+  }
+
+  void ScriptExtension::AddDebugFunctions()
+  {
+    // x64 has both of these compiled out (they point at an empty stub),
+    // so we put them back as x86 has them, together with the pipeline
+    // that draws what they queue (see Debug). Note that, like x86, we
+    // read the parameters from the last one and that print3d() takes
+    // numbers and vectors as well as strings since Scr_GetString()
+    // converts them (Bot Warfare passes waypoint numbers, for example).
+    //
+    Script::AddFunction("print3d", [] // gsc: print3d(<origin>, <text>, [color], [alpha], [scale], [duration])
+    {
+      float origin[3];
+      float color[4] {1.0f, 1.0f, 1.0f, 1.0f};
+      float scale (1.0f);
+      int duration (1);
+
+      const auto n (Game::Scr_GetNumParam());
+      if (n < 2 || n > 6)
+      {
+        Game::Scr_Error("illegal call to print3d()");
+        return;
+      }
+
+      if (n > 5)
+        duration = Game::Scr_GetInt(5);
+      if (n > 4)
+        scale = Game::Scr_GetFloat(4);
+      if (n > 3)
+        color[3] = Game::Scr_GetFloat(3);
+      if (n > 2)
+        Game::Scr_GetVector(2, color);
+
+      const char* text (Game::Scr_GetString(1));
+      Game::Scr_GetVector(0, origin);
+
+      Debug::G_AddDebugString(origin, color, scale, text, duration);
+    }, true, true);
+
+    Script::AddFunction("line", [] // gsc: line(<start>, <end>, [color], [alpha], [depthTest], [duration])
+    {
+      float start[3];
+      float end[3];
+      float color[4] {1.0f, 1.0f, 1.0f, 1.0f};
+      int depthTest (0);
+      int duration (0);
+
+      const auto n (Game::Scr_GetNumParam());
+      if (n < 2 || n > 6)
+      {
+        Game::Scr_Error("illegal call to line()");
+        return;
+      }
+
+      if (n > 5)
+        duration = Game::Scr_GetInt(5);
+      if (n > 4)
+        depthTest = Game::Scr_GetInt(4);
+      if (n > 3)
+        color[3] = Game::Scr_GetFloat(3);
+      if (n > 2)
+        Game::Scr_GetVector(2, color);
+
+      Game::Scr_GetVector(1, end);
+      Game::Scr_GetVector(0, start);
+
+      Debug::G_DebugLine(start, end, color, depthTest != 0, duration);
+    }, true, true);
   }
 
   ScriptExtension::ScriptExtension()
   {
     AddFunctions();
+    AddDebugFunctions();
 
     // Note that on x64 the code position is in rcx at this point, and we
     // replace the fetch of the opcode and of the next position, which the

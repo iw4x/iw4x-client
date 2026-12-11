@@ -1116,6 +1116,14 @@ namespace Game
     unsigned char array[4];
   };
 
+  struct GfxPointVertex
+  {
+    float xyz[3];
+    GfxColor color;
+  };
+
+  static_assert(sizeof(GfxPointVertex) == 0x10);
+
   union PackedTexCoords
   {
     unsigned int packed;
