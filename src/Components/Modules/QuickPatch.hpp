@@ -58,5 +58,6 @@ namespace Components
 #endif
 
     static int FX_ImpactMarkCallback_Hk(void* context, int pointCount, void* points, int triCount, void* tris, const float* origin, const float* texCoordAxis);
+    static void FX_ShatterGlassPiece_Hk(Game::FxGlassSystem* system, unsigned int piece, void* a3, void* a4, void* a5);
   };
 }

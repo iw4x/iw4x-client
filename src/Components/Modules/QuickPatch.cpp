@@ -263,6 +263,17 @@ namespace Components
     return Game::FX_ImpactMarkCallback(context, pointCount, points, triCount, tris, origin, texCoordAxis);
   }
 
+  void QuickPatch::FX_ShatterGlassPiece_Hk(Game::FxGlassSystem* system, unsigned int piece, void* a3, void* a4, void* a5)
+  {
+    // Skip the shatter unless the piece is in use (see the patch in the
+    // constructor for why it may not be).
+    //
+    if (piece >= system->pieceWordCount * 32 || (system->isInUse[piece >> 5] & (0x80000000u >> (piece & 31))) == 0)
+      return;
+
+    Utils::Hook::Call<void(Game::FxGlassSystem*, unsigned int, void*, void*, void*)>(0x140141550)(system, piece, a3, a4, a5);
+  }
+
   Game::dvar_t* QuickPatch::Dvar_RegisterScoreboardPingText(const char* dvarName, [[maybe_unused]] bool value, [[maybe_unused]] unsigned __int16 flags, const char* description)
   {
     return Game::Dvar_RegisterBool(dvarName, true, Game::DVAR_CHEAT, description);
@@ -452,6 +463,29 @@ namespace Components
     // which turns this store into a 4-byte one.
     //
     Utils::Hook::Set<BYTE>(0x1400CFF6A, 0x40);
+
+    // Fix glass free list corruption when the game shatters a piece that is
+    // not there.
+    //
+    // To shatter a piece by its id, the game first culls pieces to make room
+    // and then looks for an in-use piece with that id. It notes whether it
+    // found one but never checks, and the index it passes on comes from an
+    // uninitialized stack slot when it didn't. Since the cull may have just
+    // freed the piece, this probably happens more often on maps with a lot
+    // of glass.
+    //
+    // With a free piece the shatter splits it and then frees it again. That
+    // piece is then on the free list while also in use, so its frame
+    // overwrites the free list link and the next allocation crashes on what
+    // is usually a float bit pattern.
+    //
+    // So we change the 'mov r10d, [rsp+3Ch]' that loads the index into an
+    // 'or r10d, -1', and our hook skips the shatter for a piece that is not
+    // in use.
+    //
+    Utils::Hook::Set<DWORD>(0x14013E6B9, 0xFFCA8341);
+    Utils::Hook::Set<BYTE>(0x14013E6BD, 0x90);
+    Utils::Hook(0x14013E80B, QuickPatch::FX_ShatterGlassPiece_Hk, HOOK_CALL).install()->quick();
 
     // Add ultrawide support: "custom" uses r_customAspectRatio, and "auto"
     // no longer turns screens wider than 16:9 into 16:9
