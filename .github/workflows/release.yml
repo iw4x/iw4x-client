@@ -74,7 +74,7 @@ jobs:
       - name: Upload debug symbols to Sentry
         if: env.SENTRY_AUTH_TOKEN != ''
         run: |
-          npm install -g @sentry/cli
+          npm install -g @sentry/cli@3.8.2
           sentry-cli releases new "$env:SENTRY_RELEASE"
           sentry-cli releases set-commits "$env:SENTRY_RELEASE" --auto --ignore-missing
           sentry-cli debug-files upload --include-sources build/bin/x64/Release
