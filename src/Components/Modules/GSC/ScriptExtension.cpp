@@ -13,6 +13,53 @@ namespace Components::GSC
 {
   std::unordered_map<const char*, const char*> ScriptExtension::ReplacedFunctions;
 
+  namespace
+  {
+    constexpr int maxConChannels (256);
+
+    // Return the console channel number for this name (we ignore
+    // case). If there is no such channel, return -1.
+    //
+    int Con_FindChannel(const char* name)
+    {
+      for (int i (0); i != maxConChannels; ++i)
+      {
+        const auto& c (Game::con_channels[i]);
+        if (c.name[0] != '\0' && _stricmp(c.name, name) == 0)
+          return i;
+      }
+
+      return -1;
+    }
+
+    // Open a console channel scripts may print to and return false if all
+    // the channels are taken. Opening one that is already open succeeds and
+    // leaves it as it is.
+    //
+    // Note that on x64 IW4 inlines Con_OpenChannel() into Con_InitChannels(),
+    // so we have nothing to call.
+    //
+    bool Con_OpenScriptChannel(const char* name)
+    {
+      for (int i (0); i != maxConChannels; ++i)
+      {
+        auto& c (Game::con_channels[i]);
+
+        if (c.name[0] == '\0')
+        {
+          strncpy_s(c.name, name, _TRUNCATE);
+          c.allowScript = true;
+          return true;
+        }
+
+        if (_strnicmp(c.name, name, sizeof(c.name) - 1) == 0)
+          return true;
+      }
+
+      return false;
+    }
+  }
+
   const char* ScriptExtension::GetCodePosForParam(int index)
   {
     if (static_cast<unsigned int>(index) >= Game::scrVmPub->outparamcount)
@@ -134,6 +181,79 @@ namespace Components::GSC
       }
     });
 
+    // x64 has logprint() as well as the print channel builtins compiled
+    // out (they point at an empty stub), so we put them back as x86 has
+    // them.
+    //
+    Script::AddFunction("logprint", [] // gsc: logprint(<text>, ...)
+    {
+      std::string s;
+      for (unsigned int i (0), n (Game::Scr_GetNumParam()); i != n; ++i)
+      {
+        const std::string_view v (Game::Scr_GetString(i));
+        if (s.size() + v.size() >= 1024)
+          break;
+
+        s += v;
+      }
+
+      Game::G_LogPrintf("%s", s.c_str());
+    }, false, true);
+
+    Script::AddFunction("createprintchannel", [] // gsc: createprintchannel(<name>)
+    {
+      if (Game::Scr_GetNumParam() != 1)
+      {
+        Game::Scr_Error("illegal call to createprintchannel()");
+        return;
+      }
+
+      if (!Con_OpenScriptChannel(Game::Scr_GetString(0)))
+        Game::Scr_Error("Unable to create new channel.  Maximum number of channels exeeded.");
+    }, true, true);
+
+    Script::AddFunction("setprintchannel", [] // gsc: setprintchannel(<name|number>)
+    {
+      if (Game::Scr_GetNumParam() != 1)
+      {
+        Game::Scr_Error("illegal call to setprintchannel()");
+        return;
+      }
+
+      int c (-1);
+      switch (Game::Scr_GetType(0))
+      {
+        case Game::VAR_STRING:
+        {
+          c = Con_FindChannel(Game::Scr_GetString(0));
+          break;
+        }
+        case Game::VAR_INTEGER:
+        {
+          c = Game::Scr_GetInt(0);
+          if (c < 0 || c >= maxConChannels || Game::con_channels[c].name[0] == '\0')
+            c = -1;
+          break;
+        }
+        default: break;
+      }
+
+      if (c == -1)
+      {
+        Game::Scr_ParamError(0, "Invalid Print Channel");
+        return;
+      }
+
+      if (!Game::con_channels[c].allowScript)
+      {
+        Game::Scr_ParamError(0, "Script does not have permission to print to this channel");
+        return;
+      }
+
+      const auto p (Game::level->scriptPrintChannel);
+      Game::level->scriptPrintChannel = static_cast<Game::conChannel_t>(c);
+      Game::Scr_AddInt(p);
+    }, true, true);
   }
 
   void ScriptExtension::AddDebugFunctions()
