@@ -230,14 +230,14 @@ namespace Components
       //
       Utils::Hook::Set<BYTE>(0x14023A4EF, 0xEB);
 
-      // Send snapshots every 50 ms
+      // Send snapshots at the client's snaps rate
       //
       // SV_UserinfoChanged() works out the snapshot interval from the client's
-      // snaps, but then overwrites it with 100 ms if onlinegame is set and 50
-      // ms otherwise. We always set onlinegame, so clients would only get 10
-      // snapshots a second. Turn the cmovz that picks the 50 ms into a mov.
+      // snaps, but then overwrites it with 100 ms if onlinegame is set and
+      // 50 ms otherwise. We always set onlinegame, so clients would only get
+      // 10 snapshots a second. Skip the store that overwrites it.
       //
-      Utils::Hook::Set<std::array<std::uint8_t, 3>>(0x140237F0D, {0x8B, 0xCE, 0x90});
+      Utils::Hook::Nop(0x140237F10, 6);
 
       // isHost script call return 0
       Utils::Hook::Nop(0x14019863B, 4);
