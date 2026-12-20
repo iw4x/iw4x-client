@@ -519,6 +519,34 @@ namespace Components
 
     std::vector<shipped_iwd> shipped_iwds;
 
+    // Whether this is an iwd that IW4 itself loads as a shipped one: iw_00.iwd
+    // to iw_23.iwd, or a localized one (IW4 still checks the language and
+    // number of those itself). We let every other iwd through as well (see
+    // QuickPatch), our own and a mod's among them, but IW4 never meant to
+    // keep track of these.
+    //
+    // Note that the iwd's file name is a full path that FS_BuildOSPath()
+    // made, with backslashes. We look for either kind of slash all the same.
+    //
+    bool
+    is_shipped_iwd (const Game::iwd_t& iwd)
+    {
+      const std::string_view p (iwd.iwdFilename);
+      const auto i (p.find_last_of ("\\/"));
+      const auto n (Utils::String::ToLower (
+        std::string (i == std::string_view::npos ? p : p.substr (i + 1))));
+
+      if (n.starts_with ("localized_"))
+        return true;
+
+      return n.size () == 9                           &&
+             n.starts_with ("iw_")                    &&
+             n.ends_with (".iwd")                     &&
+             n[3] >= '0' && n[3] <= '9'               &&
+             n[4] >= '0' && n[4] <= '9'               &&
+             (n[3] - '0') * 10 + (n[4] - '0') <= 23;
+    }
+
     // Record a shipped iwd that IW4 has just loaded. If IW4 has loaded an iwd
     // from this path before, then fail unless its checksum is still the same.
     //
@@ -541,9 +569,24 @@ namespace Components
     // grows as needed, and do the same check against it. Note that we compare
     // the paths with I_stricmp(), the same as IW4.
     //
+    // Other iwds don't go in the table (see is_shipped_iwd()), since a mod's
+    // iwd can change while the game runs. We only download a mod when our
+    // fs_game differs from the server's (see Party), so its iwd can't be in
+    // use then, unless fs_game was cleared without a file system restart (a
+    // server can do that by setting our fs_game, say). The download then
+    // writes the new iwd over the old one (see Download), and the restart that
+    // follows loads it again from the same path, which against the table is a
+    // fatal 'IWD modified.'. The same goes for a mod that we unloaded earlier
+    // on, since nothing ever takes its iwds out of the table. Either way the
+    // restart closes every iwd and opens them again, so the game reads the new
+    // one as it should.
+    //
     void
     add_shipped_iwd (const Game::iwd_t& iwd)
     {
+      if (!is_shipped_iwd (iwd))
+        return;
+
       auto i (std::ranges::find_if (
                 shipped_iwds,
                 [&iwd] (const std::string& p)
