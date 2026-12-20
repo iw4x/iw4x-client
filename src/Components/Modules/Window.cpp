@@ -114,6 +114,12 @@ namespace Components
     // (see options_graphics_set.cfg). So if the latched value is different,
     // then r_displayMode is what has been changed.
     //
+    // The menu sets r_fullscreen from the outside, which with the latch flag
+    // only changes the latched value. Alt+Enter on the other hand sets
+    // r_displayMode right away, current and latched alike, and leaves
+    // r_fullscreen as it was. So compare r_fullscreen with itself and not
+    // with r_displayMode, or we would undo every Alt+Enter here.
+    //
     if (latched != current)
     {
       if (latched != 0)
@@ -121,7 +127,7 @@ namespace Components
         Window::NoBorder.set(latched == 1);
       }
     }
-    else if (fullscreen->latched.enabled != (current == 0))
+    else if (fullscreen->latched.enabled != fullscreen->current.enabled)
     {
       Game::Dvar_SetInt(mode, fullscreen->latched.enabled ? 0 : 2);
     }
@@ -149,6 +155,23 @@ namespace Components
     //
     const auto* fullscreen = Game::Dvar_RegisterBool("r_fullscreen", current == 0, Game::DVAR_ARCHIVE | Game::DVAR_LATCH, "Display game full screen");
     Game::Dvar_SetBool(fullscreen, current == 0);
+
+    // The menus keep copies of these, which options_graphics.cfg fills in
+    // only when the video menu opens. But the apply popup of any options
+    // menu writes them back (see options_graphics_set.cfg), so after an
+    // Alt+Enter, applying an audio change would bring back the old mode.
+    // The menus are reopened after this anyway, so refresh the copies that
+    // exist, the way options_graphics.cfg would.
+    //
+    for (const auto* name : {"r_fullscreen", "r_displayMode"})
+    {
+      const auto copy = std::string("ui_") + name;
+
+      if (Game::Dvar_FindVar(copy.data()))
+      {
+        Game::Dvar_SetFromStringByName(copy.data(), Game::Dvar_DisplayableValue(Game::Dvar_FindVar(name)));
+      }
+    }
 
     // Note that we leave r_noborder alone if the mode is windowed since our
     // menu uses it to remove the border there.
