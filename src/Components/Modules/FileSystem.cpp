@@ -571,15 +571,101 @@ namespace Components
   // and we let every other iwd through as well (see QuickPatch), a mod's
   // among them. A mod's iwd isn't a shipped one, though.
   //
-  bool FileSystem::
-  IsShippedIwd (const std::string& basename)
+  // Helpers for IsShippedIwd() where iwd names are ASCII, so that we don't go
+  // through the locale.
+  //
+  // Note that Utils::String has helpers along these lines, but none of them
+  // is a good fit here.
+  //
+  namespace
   {
-    static const std::regex r (
-      "iw_[0-9]{2}|iw_dlc[0-9]+_[0-9]{2}|iw4x_[0-9]{2}|"
-      "localized_[a-z_]+_iw[0-9]{2}",
-      std::regex::icase | std::regex::optimize);
+    char
+    lcase (char c)
+    {
+      return c >= 'A' && c <= 'Z' ? static_cast<char> (c - 'A' + 'a') : c;
+    }
 
-    return std::regex_match (basename, r);
+    bool
+    alpha (char c)
+    {
+      return lcase (c) >= 'a' && lcase (c) <= 'z';
+    }
+
+    bool
+    digit (char c)
+    {
+      return c >= '0' && c <= '9';
+    }
+
+    bool
+    skip (std::string_view n, std::size_t& p, std::string_view l)
+    {
+      if (n.size () - p < l.size ())
+        return false;
+
+      for (std::size_t i (0); i != l.size (); ++i)
+        if (lcase (n[p + i]) != l[i])
+          return false;
+
+      p += l.size ();
+      return true;
+    }
+
+    bool
+    skip_digits (std::string_view n, std::size_t& p)
+    {
+      std::size_t b (p);
+
+      for (; p != n.size () && digit (n[p]); ++p) ;
+
+      return p != b;
+    }
+
+    bool
+    number (std::string_view n, std::size_t p)
+    {
+      return n.size () - p == 2 && digit (n[p]) && digit (n[p + 1]);
+    }
+  }
+
+  bool FileSystem::
+  IsShippedIwd (std::string_view n)
+  {
+    // Note that here and below p is at most the size of n.
+    //
+    std::size_t p (0);
+
+    // localized_<language>_iwNN
+    //
+    // Note that language can itself contain '_', so it's everything up to the
+    // trailing _iwNN.
+    //
+    if (skip (n, p, "localized_"))
+    {
+      if (n.size () - p < 6)
+        return false;
+
+      for (std::size_t e (n.size () - 5); p != e; ++p)
+        if (!alpha (n[p]) && n[p] != '_')
+          return false;
+
+      return skip (n, p, "_iw") && number (n, p);
+    }
+
+    // iw_NN, iw4x_NN and iw_dlc<N>_NN
+    //
+    if (!skip (n, p, "iw"))
+      return false;
+
+    if (skip (n, p, "_dlc"))
+    {
+      if (!skip_digits (n, p) || !skip (n, p, "_"))
+        return false;
+    }
+    else if (!skip (n, p, "4x_") && !skip (n, p, "_"))
+      return false;
+
+    return number (n, p);
   }
 
   const char* FileSystem::Sys_DefaultInstallPath_Hk()
