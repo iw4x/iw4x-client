@@ -6,15 +6,212 @@
 
 namespace Components
 {
-  std::unordered_map<std::uint32_t, int> RCon::RateLimit;
+  // Guard against password guessing and floods.
+  //
+  // There are three parts to it. First, each address may send one packet per
+  // rcon_timeout (see admit()). Then, since that limit alone doesn't stop
+  // many addresses (spoofed ones included), all of them share a budget of
+  // failed attempts (see RConExecutor()). Once the budget is spent we drop
+  // requests without looking at the password, which means that a handful of
+  // addresses that send wrong passwords would lock out everyone, admin tools
+  // included. So, finally, the sources that we trust (see trusted()) are
+  // exempt from the budget.
+  //
+  // Note that all of this runs on the main thread: the packet handlers from
+  // the event loop and RConExecutor() from the main pipeline, which runs
+  // right after it.
+  //
+  // Note also that we measure time with the steady clock and not with
+  // Sys_Milliseconds(), which wraps around after about 24 days. A dedicated
+  // server can easily run for longer than that.
+  //
+  namespace
+  {
+    using clock = std::chrono::steady_clock;
+
+    // Per-address limit (see admit()).
+    //
+    constexpr std::size_t max_tracked (4096);
+
+    std::unordered_map<std::uint32_t, clock::time_point> last_packet;
+    clock::time_point last_sweep;
+
+    // Budget of failed attempts for the sources that we don't trust (see
+    // RConExecutor()).
+    //
+    constexpr auto failure_window (std::chrono::seconds (1));
+    constexpr int max_failures (10);
+
+    clock::time_point failure_start;
+    int failure_count (0);
+
+    // Trusted sources (see trusted()).
+    //
+    constexpr auto trust_period (std::chrono::minutes (10));
+    constexpr std::size_t max_trusted (64);
+
+    struct trusted_source
+    {
+      std::uint32_t ip;
+      clock::time_point time; // When it last got the password right.
+    };
+
+    std::vector<trusted_source> trusted_sources;
+    std::string trusted_password;
+
+    // The trust we have established for a source is only valid for the
+    // password with which it authenticated.
+    //
+    // If the password has since changed, discard the entire table. In
+    // particular, the administrator may have changed the password on the
+    // assumption that someone unauthorized came to know the old one. We
+    // shouldn't let such a source retain its exemption from the shared
+    // budget.
+    //
+    void
+    revoke_stale_trust (const std::string& password)
+    {
+      if (password != trusted_password)
+      {
+        trusted_sources.clear ();
+        trusted_password = password;
+      }
+    }
+
+    // See if we have reason to trust this source. We always trust the local
+    // host. For other addresses, we must have seen a successful authentication
+    // with the current password recently.
+    //
+    // Note that an address alone is insufficient to establish the identity
+    // of the sender (the source address could have been spoofed). This is
+    // why we only exempt trusted addresses from the shared budget and
+    // continue to enforce the per-address limit. Someone impersonating
+    // a trusted source would still be limited to one password attempt per
+    // rcon_timeout.
+    //
+    bool
+    trusted (const Network::Address& a,
+             const std::string& password,
+             clock::time_point now)
+    {
+      if (a.isLoopback ())
+        return true;
+
+      revoke_stale_trust (password);
+
+      const std::uint32_t ip (a.getIP ().full);
+
+      auto i (std::ranges::find (trusted_sources, ip, &trusted_source::ip));
+      return i != trusted_sources.end () && now - i->time < trust_period;
+    }
+
+    // Remember the address of the source that has just supplied a valid
+    // password.
+    //
+    // Note that getting an address into this table requires knowing the
+    // password in the first place. So someone sending us authentication
+    // requests with bogus passwords cannot cause the table to grow.
+    //
+    // We still place an upper bound on how many sources we remember since
+    // there is no telling how many distinct addresses legitimate requests
+    // may originate from. Once we reach this limit, we make room for the
+    // new source by forgetting the one whose trust was established (or
+    // renewed) the longest time ago.
+    //
+    void
+    trust (const Network::Address& a,
+           const std::string& password,
+           clock::time_point now)
+    {
+      if (a.isLoopback ())
+        return;
+
+      revoke_stale_trust (password);
+
+      const std::uint32_t ip (a.getIP ().full);
+
+      if (auto i (std::ranges::find (trusted_sources, ip, &trusted_source::ip));
+          i != trusted_sources.end ())
+        i->time = now;
+      else if (trusted_sources.size () < max_trusted)
+        trusted_sources.push_back (trusted_source {ip, now});
+      else
+        *std::ranges::min_element (trusted_sources,
+                                   {},
+                                   &trusted_source::time) = {ip, now};
+    }
+
+    // Return true if we can admit a packet from the specified address,
+    // recording the time of admission. We admit at most one packet from
+    // any given address within a period of timeout.
+    //
+    bool
+    admit (const Network::Address& a,
+           bool trusted,
+           clock::time_point now,
+           std::chrono::milliseconds timeout)
+    {
+      // One problem with keeping track of when we last admitted a packet
+      // from each address is that the number of addresses we have to keep
+      // track of is effectively under the sender's control. In particular,
+      // someone sending us packets with spoofed source addresses could
+      // cause us to allocate an entry for every packet they send.
+      //
+      // So we limit the number of addresses we are normally prepared to
+      // keep track of to max_tracked. We can reclaim entries for addresses
+      // from which we haven't admitted a packet in the last timeout
+      // interval. We have to be somewhat careful about how often we do
+      // this, though. If we were to go through the entire table every
+      // time a packet arrives from a new address and the table is full,
+      // processing each such packet would involve examining max_tracked
+      // entries. Instead, we do this at most once per timeout.
+      //
+      // What should we do if the table is full and a packet arrives from
+      // an address for which we have no entry? If we let the packet through
+      // without recording its admission, we will be in exactly the same
+      // situation when the next packet arrives from that address. So we
+      // have little choice but to reject such packets.
+      //
+      // This is somewhat unfortunate for an admin who happens to be
+      // trying to reach the server in the middle of a flood. We thus
+      // allow ourselves to allocate another max_trusted entries for
+      // addresses we trust. Note that these addresses are still subject
+      // to the same per-address limit.
+      //
+      if (now - last_sweep >= timeout)
+      {
+        std::erase_if (last_packet,
+                       [now, timeout] (const auto& p)
+                       {
+                         return now - p.second >= timeout;
+                       });
+
+        last_sweep = now;
+      }
+
+      const std::uint32_t ip (a.getIP ().full);
+
+      if (auto i (last_packet.find (ip)); i != last_packet.end ())
+      {
+        if (now - i->second < timeout)
+          return false;
+
+        i->second = now;
+        return true;
+      }
+
+      if (last_packet.size () >= max_tracked && !trusted)
+        return false;
+
+      last_packet.emplace (ip, now);
+      return true;
+    }
+  }
 
   std::vector<std::size_t> RCon::RConAddresses;
 
   std::string RCon::Password;
   Network::Address RCon::PasswordTarget;
-
-  int RCon::FailedWindowStart;
-  int RCon::FailedWindowCount;
 
   Dvar::Var RCon::RConPassword;
   Dvar::Var RCon::RConLogRequests;
@@ -143,36 +340,6 @@ namespace Components
     return flag.value();
   }
 
-  bool RCon::RateLimitCheck(const Network::Address& address, const int time)
-  {
-    const auto ip = address.getIP();
-    const auto lastTime = RateLimit[ip.full];
-
-    if (lastTime && (time - lastTime) < RConTimeout.get<int>())
-    {
-      return false; // Flooding
-    }
-
-    RateLimit[ip.full] = time;
-    return true;
-  }
-
-  void RCon::RateLimitCleanup(const int time)
-  {
-    for (auto i = RateLimit.begin(); i != RateLimit.end();)
-    {
-      // No longer at risk of flooding, remove
-      if ((time - i->second) > RConTimeout.get<int>())
-      {
-        i = RateLimit.erase(i);
-      }
-      else
-      {
-        ++i;
-      }
-    }
-  }
-
   void RCon::RConExecutor(const Network::Address& address, std::string data)
   {
     Utils::String::Trim(data);
@@ -202,36 +369,43 @@ namespace Components
       return;
     }
 
-    // Enforce a global budget for failed attempts. The per-address limit
-    // alone can be bypassed with many (or spoofed) addresses. Note that during
-    // such an attack this also locks out legitimate requests, which feels like
-    // the lesser evil.
-    //
-    constexpr auto failedWindowLength = 1000;
-    constexpr auto maxFailedPerWindow = 10;
+    const auto now (clock::now ());
+    const bool t (trusted (address, svPassword, now));
 
-    const auto time = Game::Sys_Milliseconds();
-    if ((time - FailedWindowStart) >= failedWindowLength)
+    if (!t)
     {
-      FailedWindowStart = time;
-      FailedWindowCount = 0;
+      if (now - failure_start >= failure_window)
+      {
+        failure_start = now;
+        failure_count = 0;
+      }
+
+      if (failure_count >= max_failures)
+      {
+        Logger::PrintFail2Ban ("Invalid packet from IP address: {}\n",
+                               Network::AdrToString (address));
+        Logger::Print (Game::CON_CHANNEL_NETWORK,
+                       "RCon request from {} dropped. "
+                       "Too many failed attempts!\n",
+                       Network::AdrToString (address));
+        return;
+      }
     }
 
-    if (FailedWindowCount >= maxFailedPerWindow)
+    if (!Utils::Cryptography::CompareConstantTime (svPassword, password))
     {
-      Logger::PrintFail2Ban("Invalid packet from IP address: {}\n", Network::AdrToString(address));
-      Logger::Print(Game::CON_CHANNEL_NETWORK, "RCon request from {} dropped. Too many failed attempts!\n", Network::AdrToString(address));
+      if (!t)
+        ++failure_count;
+
+      Logger::PrintFail2Ban ("Invalid packet from IP address: {}\n",
+                             Network::AdrToString (address));
+      Logger::Print (Game::CON_CHANNEL_NETWORK,
+                     "Invalid RCon password sent from {}\n",
+                     Network::AdrToString (address));
       return;
     }
 
-    if (!Utils::Cryptography::CompareConstantTime(svPassword, password))
-    {
-      ++FailedWindowCount;
-
-      Logger::PrintFail2Ban("Invalid packet from IP address: {}\n", Network::AdrToString(address));
-      Logger::Print(Game::CON_CHANNEL_NETWORK, "Invalid RCon password sent from {}\n", Network::AdrToString(address));
-      return;
-    }
+    trust (address, svPassword, now);
 
     RConOutputBuffer.clear();
 
@@ -305,14 +479,21 @@ namespace Components
         return;
       }
 
-      const auto time = Game::Sys_Milliseconds();
-      if (!IsRateLimitCheckDisabled() && !RateLimitCheck(address, time))
+      if (!IsRateLimitCheckDisabled ())
       {
-        Logger::PrintFail2Ban("Invalid packet from IP address: {}\n", Network::AdrToString(address));
-        return;
-      }
+        const auto now (clock::now ());
+        const bool t (trusted (address, RConPassword.get<std::string> (), now));
 
-      RateLimitCleanup(time);
+        if (!admit (address,
+                    t,
+                    now,
+                    std::chrono::milliseconds (RConTimeout.get<int> ())))
+        {
+          Logger::PrintFail2Ban ("Invalid packet from IP address: {}\n",
+                                 Network::AdrToString (address));
+          return;
+        }
+      }
 
       auto rconData = data;
       Scheduler::Once([address, s = std::move(rconData)]
@@ -329,14 +510,21 @@ namespace Components
         return;
       }
 
-      const auto time = Game::Sys_Milliseconds();
-      if (!IsRateLimitCheckDisabled() && !RateLimitCheck(address, time))
+      if (!IsRateLimitCheckDisabled ())
       {
-        Logger::PrintFail2Ban("Invalid packet from IP address: {}\n", Network::AdrToString(address));
-        return;
-      }
+        const auto now (clock::now ());
+        const bool t (trusted (address, RConPassword.get<std::string> (), now));
 
-      RateLimitCleanup(time);
+        if (!admit (address,
+                    t,
+                    now,
+                    std::chrono::milliseconds (RConTimeout.get<int> ())))
+        {
+          Logger::PrintFail2Ban ("Invalid packet from IP address: {}\n",
+                                 Network::AdrToString (address));
+          return;
+        }
+      }
 
       if (!CryptoKeyRSA::HasPublicKey())
       {

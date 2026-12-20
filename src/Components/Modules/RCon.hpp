@@ -37,15 +37,10 @@ namespace Components
       static Utils::Cryptography::RSA::Key GetPrivateKeyInternal();
     };
 
-    static std::unordered_map<std::uint32_t, int> RateLimit;
-
     static std::vector<std::size_t> RConAddresses;
 
     static std::string Password;
     static Network::Address PasswordTarget;
-
-    static int FailedWindowStart;
-    static int FailedWindowCount;
 
     static std::string RConOutputBuffer;
 
@@ -56,8 +51,6 @@ namespace Components
     static void AddCommands();
 
     static bool IsRateLimitCheckDisabled();
-    static bool RateLimitCheck(const Network::Address& address, int time);
-    static void RateLimitCleanup(int time);
 
     static void RConExecutor(const Network::Address& address, std::string data);
     static void RConSafeExecutor(const Network::Address& address, std::string command);
