@@ -160,16 +160,17 @@ namespace Components
     // only when the video menu opens. But the apply popup of any options
     // menu writes them back (see options_graphics_set.cfg), so after an
     // Alt+Enter, applying an audio change would bring back the old mode.
-    // The menus are reopened after this anyway, so refresh the copies that
-    // exist, the way options_graphics.cfg would.
+    // The restart has closed the menus, so nothing the user changed is
+    // pending in the copies, and we refresh the ones that exist the way
+    // options_graphics.cfg would.
     //
-    for (const auto* name : {"r_fullscreen", "r_displayMode"})
-    {
-      const auto copy = std::string("ui_") + name;
+    const std::pair<const char*, const Game::dvar_t*> copies[] = {{"ui_r_fullscreen", fullscreen}, {"ui_r_displayMode", mode}};
 
-      if (Game::Dvar_FindVar(copy.data()))
+    for (const auto& [copy, dvar] : copies)
+    {
+      if (Game::Dvar_FindVar(copy))
       {
-        Game::Dvar_SetFromStringByName(copy.data(), Game::Dvar_DisplayableValue(Game::Dvar_FindVar(name)));
+        Game::Dvar_SetFromStringByName(copy, Game::Dvar_DisplayableValue(dvar));
       }
     }
 
