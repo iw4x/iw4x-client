@@ -567,10 +567,6 @@ namespace Components
     }
   }
 
-  // Note that IW4 itself only loads iw_00 to iw_23 and the localized iwds,
-  // and we let every other iwd through as well (see QuickPatch), a mod's
-  // among them. A mod's iwd isn't a shipped one, though.
-  //
   // Helpers for IsShippedIwd() where iwd names are ASCII, so that we don't go
   // through the locale.
   //

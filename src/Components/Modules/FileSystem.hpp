@@ -128,10 +128,10 @@ namespace Components
 
     // Return true if this is one of the iwds that the game (including its
     // DLC) or IW4x ships, such as iw_00, iw_dlc5_01, localized_english_iw00,
-    // or iw4x_00. The base name is the file name without the extension (see
-    // Game::iwd_t::iwdBasename).
+    // or iw4x_00. The name is the file name without the extension (see
+    // Game::iwd_t::iwdBasename), and its case doesn't matter.
     //
-    static bool IsShippedIwd(const std::string& basename);
+    static bool IsShippedIwd(std::string_view name);
 
     static void Com_StartupVariable(const char* match);
 
