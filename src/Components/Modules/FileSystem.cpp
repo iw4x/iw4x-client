@@ -519,32 +519,24 @@ namespace Components
 
     std::vector<shipped_iwd> shipped_iwds;
 
-    // Whether this is an iwd that IW4 itself loads as a shipped one: iw_00.iwd
-    // to iw_23.iwd, or a localized one (IW4 still checks the language and
-    // number of those itself). We let every other iwd through as well (see
-    // QuickPatch), our own and a mod's among them, but IW4 never meant to
-    // keep track of these.
+    // Whether this is an iwd that the game (its DLC included) or IW4x ships:
+    // iw_00, iw_dlc5_01, iw4x_00, localized_english_iw00 and the like. This is
+    // the same list as Sentry's (see Sentry::Engine::State). IW4 itself only
+    // loads iw_00 to iw_23 and the localized ones, and we let every other iwd
+    // through as well (see QuickPatch), a mod's among them. But a mod's iwd
+    // isn't a shipped one, so it shouldn't go in the table (see below).
     //
-    // Note that the iwd's file name is a full path that FS_BuildOSPath()
-    // made, with backslashes. We look for either kind of slash all the same.
+    // Note that the base name is the file name without the extension.
     //
     bool
     is_shipped_iwd (const Game::iwd_t& iwd)
     {
-      const std::string_view p (iwd.iwdFilename);
-      const auto i (p.find_last_of ("\\/"));
-      const auto n (Utils::String::ToLower (
-        std::string (i == std::string_view::npos ? p : p.substr (i + 1))));
+      static const std::regex r (
+        "iw_[0-9]{2}|iw_dlc[0-9]+_[0-9]{2}|iw4x_[0-9]{2}|"
+        "localized_[a-z_]+_iw[0-9]{2}",
+        std::regex::icase | std::regex::optimize);
 
-      if (n.starts_with ("localized_"))
-        return true;
-
-      return n.size () == 9                           &&
-             n.starts_with ("iw_")                    &&
-             n.ends_with (".iwd")                     &&
-             n[3] >= '0' && n[3] <= '9'               &&
-             n[4] >= '0' && n[4] <= '9'               &&
-             (n[3] - '0') * 10 + (n[4] - '0') <= 23;
+      return std::regex_match (iwd.iwdBasename, r);
     }
 
     // Record a shipped iwd that IW4 has just loaded. If IW4 has loaded an iwd
