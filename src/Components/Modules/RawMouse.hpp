@@ -35,7 +35,8 @@ namespace Components
     static Dvar::Var M_RawInput, M_RawInputVerbose, R_DisplayMode, R_AutoPriority;
     static rawMouseValue_t MouseRawX, MouseRawY;
     static uint32_t MouseRawEvents;
-    static bool InRawInput, FirstRawInputUpdate, InFocus;
+    static bool InRawInput, FirstRawInputUpdate, InFocus, CursorClipped;
+    static RECT CursorClip;
 
     static void IN_ClampMouseMove();
     static void ResetMouseRawEvents();
@@ -43,6 +44,7 @@ namespace Components
     static bool GetRawInput(LPARAM lParam, RAWINPUT& raw, UINT& dwSize);
     static LRESULT OnRawInput(LPARAM lParam, WPARAM);
     static bool IsMouseInClientBounds();
+    static bool HasFocus();
     static LRESULT OnLegacyMouseEvent(UINT Msg, LPARAM lParam, WPARAM wParam);
     static LRESULT OnKillFocus(LPARAM lParam, WPARAM);
     static LRESULT OnSetFocus(LPARAM lParam, WPARAM);
@@ -52,6 +54,7 @@ namespace Components
     static void IN_Init();
     static void IN_Frame();
     static BOOL IN_ClipCursor();
+    static void IN_UnclipCursor();
     static BOOL IN_RecenterMouse();
   };
 }
