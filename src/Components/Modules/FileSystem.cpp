@@ -519,26 +519,6 @@ namespace Components
 
     std::vector<shipped_iwd> shipped_iwds;
 
-    // Whether this is an iwd that the game (its DLC included) or IW4x ships:
-    // iw_00, iw_dlc5_01, iw4x_00, localized_english_iw00 and the like. This is
-    // the same list as Sentry's (see Sentry::Engine::State). IW4 itself only
-    // loads iw_00 to iw_23 and the localized ones, and we let every other iwd
-    // through as well (see QuickPatch), a mod's among them. But a mod's iwd
-    // isn't a shipped one, so it shouldn't go in the table (see below).
-    //
-    // Note that the base name is the file name without the extension.
-    //
-    bool
-    is_shipped_iwd (const Game::iwd_t& iwd)
-    {
-      static const std::regex r (
-        "iw_[0-9]{2}|iw_dlc[0-9]+_[0-9]{2}|iw4x_[0-9]{2}|"
-        "localized_[a-z_]+_iw[0-9]{2}",
-        std::regex::icase | std::regex::optimize);
-
-      return std::regex_match (iwd.iwdBasename, r);
-    }
-
     // Record a shipped iwd that IW4 has just loaded. If IW4 has loaded an iwd
     // from this path before, then fail unless its checksum is still the same.
     //
@@ -561,22 +541,15 @@ namespace Components
     // grows as needed, and do the same check against it. Note that we compare
     // the paths with I_stricmp(), the same as IW4.
     //
-    // Other iwds don't go in the table (see is_shipped_iwd()), since a mod's
-    // iwd can change while the game runs. We only download a mod when our
-    // fs_game differs from the server's (see Party), so its iwd can't be in
-    // use then, unless fs_game was cleared without a file system restart (a
-    // server can do that by setting our fs_game, say). The download then
-    // writes the new iwd over the old one (see Download), and the restart that
-    // follows loads it again from the same path, which against the table is a
-    // fatal 'IWD modified.'. The same goes for a mod that we unloaded earlier
-    // on, since nothing ever takes its iwds out of the table. Either way the
-    // restart closes every iwd and opens them again, so the game reads the new
-    // one as it should.
+    // Other iwds don't go in the table (see IsShippedIwd()), since a download
+    // can replace a mod's iwd while the game runs. The table keeps every path
+    // loaded since the game started, so loading the new iwd would then be a
+    // fatal 'IWD modified.', even if the mod was unloaded in between.
     //
     void
     add_shipped_iwd (const Game::iwd_t& iwd)
     {
-      if (!is_shipped_iwd (iwd))
+      if (!FileSystem::IsShippedIwd (iwd.iwdBasename))
         return;
 
       auto i (std::ranges::find_if (
@@ -592,6 +565,21 @@ namespace Components
       else if (i->checksum != iwd.checksum)
         Game::Sys_Error ("IWD modified.");
     }
+  }
+
+  // Note that IW4 itself only loads iw_00 to iw_23 and the localized iwds,
+  // and we let every other iwd through as well (see QuickPatch), a mod's
+  // among them. A mod's iwd isn't a shipped one, though.
+  //
+  bool FileSystem::
+  IsShippedIwd (const std::string& basename)
+  {
+    static const std::regex r (
+      "iw_[0-9]{2}|iw_dlc[0-9]+_[0-9]{2}|iw4x_[0-9]{2}|"
+      "localized_[a-z_]+_iw[0-9]{2}",
+      std::regex::icase | std::regex::optimize);
+
+    return std::regex_match (basename, r);
   }
 
   const char* FileSystem::Sys_DefaultInstallPath_Hk()
