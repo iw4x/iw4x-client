@@ -52,6 +52,8 @@ namespace Components
   bool RawMouse::InRawInput = false;
   bool RawMouse::InFocus = false;
   bool RawMouse::FirstRawInputUpdate = true;
+  bool RawMouse::CursorClipped = false;
+  RECT RawMouse::CursorClip {};
 
   // We need to keep the OS cursor confined to the window rect. If we don't,
   // clicks on the edge might register outside the context (losing focus) or
@@ -279,6 +281,18 @@ namespace Components
             (rc.bottom - rc.top) >= p.y);
   }
 
+  // Note that WM_SETFOCUS alone doesn't mean that the user is in our window:
+  // the focus is per thread, and a window can have the focus of its thread
+  // without being the foreground window, for instance when it is shown while
+  // the user works in another application. The stock IN_MouseMove() checks
+  // the foreground window for the same reason.
+  //
+  bool
+  RawMouse::HasFocus ()
+  {
+    return InFocus && GetForegroundWindow () == Window::GetWindow ();
+  }
+
   // Fallback handler for standard Windows mouse messages.
   //
   LRESULT
@@ -324,6 +338,11 @@ namespace Components
     //
     ToggleRawInput (false);
     ResetMouseRawEvents ();
+
+    // IN_MouseMove() doesn't run while we're inactive, so let the cursor out
+    // of our window now.
+    //
+    IN_UnclipCursor ();
 
     // Clear all key and button states to prevent stuck inputs (firing, ADS,
     // etc.) when alt-tabbing while holding mouse buttons. We uses the
@@ -384,7 +403,7 @@ namespace Components
     //
     if (!Game::CL_MouseEvent (p.x, p.y, dx, dy))
     {
-      ClipCursor (NULL);
+      IN_UnclipCursor ();
       return;
     }
 
@@ -462,7 +481,7 @@ namespace Components
   void
   RawMouse::IN_RawMouse_Init ()
   {
-    if (Window::GetWindow () && ToggleRawInput (true))
+    if (Window::GetWindow () && HasFocus () && ToggleRawInput (true))
     {
       Logger::Debug ("Raw Mouse Init");
     }
@@ -482,11 +501,10 @@ namespace Components
   void
   RawMouse::IN_Frame ()
   {
-    // Only toggle raw input on if the mouse is actually inside our window,
-    // otherwise we steal input from the rest of the OS.
+    // Only toggle raw input on if we have the focus and the mouse is actually
+    // inside our window, otherwise we steal input from the rest of the OS.
     //
-    if (RawMouse::InFocus)
-      ToggleRawInput (IsMouseInClientBounds ());
+    ToggleRawInput (HasFocus () && IsMouseInClientBounds ());
 
     return Game::IN_Frame ();
   }
@@ -505,12 +523,45 @@ namespace Components
     //
     ClientToScreen (Window::GetWindow (), std::bit_cast<POINT*> (&rc.left));
     ClientToScreen (Window::GetWindow (), std::bit_cast<POINT*> (&rc.right));
-    return ClipCursor (&rc);
+
+    if (!ClipCursor (&rc))
+      return FALSE;
+
+    // Remember the rectangle as Windows has it (clamped to the screen) for
+    // IN_UnclipCursor().
+    //
+    CursorClipped = GetClipCursor (&CursorClip) == TRUE;
+    return TRUE;
+  }
+
+  // Let the cursor out of our window. Note that the clip is global, so by
+  // now another application may have confined the cursor to its own window
+  // (say, the one the user switched to), and that one we leave alone.
+  //
+  void
+  RawMouse::IN_UnclipCursor ()
+  {
+    if (!CursorClipped)
+      return;
+
+    CursorClipped = false;
+
+    RECT rc;
+    if (GetClipCursor (&rc) && EqualRect (&rc, &CursorClip))
+      ClipCursor (NULL);
   }
 
   BOOL
   RawMouse::IN_RecenterMouse ()
   {
+    // The game also recenters the cursor on WM_DISPLAYCHANGE, which all
+    // windows get, whichever has the focus (another application changing
+    // the display mode, a monitor waking up, etc). So leave the cursor alone
+    // unless the user is in our window.
+    //
+    if (!HasFocus ())
+      return FALSE;
+
     IN_ClipCursor ();
     return Game::IN_RecenterMouse ();
   }
@@ -522,9 +573,9 @@ namespace Components
   void
   RawMouse::IN_MouseMove ()
   {
-    if (!RawMouse::InFocus)
+    if (!HasFocus ())
     {
-      ClipCursor (NULL);
+      IN_UnclipCursor ();
       return;
     }
 
@@ -535,9 +586,6 @@ namespace Components
 
     // Legacy path below.
     //
-    if (GetForegroundWindow () != Window::GetWindow ())
-      return;
-
     tagPOINT c;
     static tagPOINT p;
 
@@ -575,7 +623,7 @@ namespace Components
     }
     else if (!recenter)
     {
-      ClipCursor (NULL);
+      IN_UnclipCursor ();
     }
   }
 
