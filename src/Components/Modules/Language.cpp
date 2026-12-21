@@ -1,6 +1,5 @@
 #include "Language.hpp"
 #include "Dedicated.hpp"
-#include "Localization.hpp"
 #include "Scheduler.hpp"
 
 namespace Components
@@ -34,18 +33,37 @@ namespace Components
 
     Dvar::Var ui_language;
 
-    std::string GameDirectory()
-    {
-      char p[MAX_PATH] {};
-      GetModuleFileNameA(nullptr, p, sizeof(p));
+    // The game's original command line, from before Flags::ParseFlags()
+    // strips its quotes, for Restart().
+    //
+    const std::wstring commandLine (GetCommandLineW());
 
-      std::string r (p);
-      return r.substr(0, r.find_last_of("\\/") + 1);
+    // Return the directories the game files can be in: ours (fs_basepath,
+    // see FileSystem::Sys_DefaultInstallPath_Hk()) and the base game's, if
+    // the launcher gives us one (fs_homepath, see Sys_HomePath_Hk()).
+    //
+    // Note that this runs before the file system is up, so we can't use the
+    // dvars.
+    //
+    std::vector<std::filesystem::path> GameDirectories()
+    {
+      std::vector<std::filesystem::path> r {std::filesystem::current_path()};
+
+      if (auto b (Utils::GetBaseFilesLocation()); !b.empty() && b != r.front())
+        r.push_back(std::move(b));
+
+      return r;
     }
 
-    std::string ChoiceFile()
+    std::filesystem::path ChoiceFile()
     {
-      return GameDirectory() + "players\\language.txt";
+      return std::filesystem::current_path() / "players" / "language.txt";
+    }
+
+    bool Exists(const std::filesystem::path& p)
+    {
+      std::error_code e;
+      return std::filesystem::exists(p, e);
     }
 
     // Return the language's name as we show it ("Japanese").
@@ -63,13 +81,27 @@ namespace Components
     // need both: the zones hold its fonts and menus, the iwds the images
     // and sounds they refer to.
     //
+    // Note that the localized iwds can be in main/ as well as in
+    // main/<language>/, and the zones and iwds don't have to be in the same
+    // game directory.
+    //
     bool IsInstalled(int language)
     {
       const std::string n (Game::SEH_GetLanguageName(language));
-      const std::string d (GameDirectory());
+      const std::string iwd (std::format("localized_{}_iw00.iwd", n));
+      const auto ds (GameDirectories());
 
-      return Utils::IO::FileExists(std::format("{}zone\\{}\\localized_common_mp.ff", d, n)) &&
-             Utils::IO::FileExists(std::format("{}main\\localized_{}_iw00.iwd", d, n));
+      const auto zone ([&n] (const std::filesystem::path& d)
+      {
+        return Exists(d / "zone" / n / "localized_common_mp.ff");
+      });
+
+      const auto iwds ([&n, &iwd] (const std::filesystem::path& d)
+      {
+        return Exists(d / "main" / iwd) || Exists(d / "main" / n / iwd);
+      });
+
+      return std::ranges::any_of(ds, zone) && std::ranges::any_of(ds, iwds);
     }
 
     // Return the language with this name (we ignore case and surrounding
@@ -97,8 +129,9 @@ namespace Components
     //
     int PickedLanguage()
     {
+      std::ifstream f (ChoiceFile());
       std::string s;
-      if (!Utils::IO::ReadFile(ChoiceFile(), &s))
+      if (!std::getline(f, s))
         return -1;
 
       const int l (FindLanguage(s));
@@ -114,7 +147,78 @@ namespace Components
       }
     }
 
-    // Start the game again with the same command line and quit.
+    // Quote an argument the way CommandLineToArgvW() splits it.
+    //
+    std::wstring QuoteArgument(const std::wstring& a)
+    {
+      if (!a.empty() && a.find_first_of(L" \t\n\v\"") == std::wstring::npos)
+        return a;
+
+      std::wstring r (L"\"");
+
+      for (auto i (a.begin());; ++i)
+      {
+        std::size_t bs (0);
+        for (; i != a.end() && *i == L'\\'; ++i)
+          ++bs;
+
+        if (i == a.end())
+        {
+          r.append(bs * 2, L'\\');
+          break;
+        }
+
+        if (*i == L'"')
+          r.append(bs * 2 + 1, L'\\');
+        else
+          r.append(bs, L'\\');
+
+        r.push_back(*i);
+      }
+
+      r.push_back(L'"');
+      return r;
+    }
+
+    // Return the command line to restart the game with: ours without the
+    // arguments that only make sense once, such as an iw4x:// link or a
+    // +connect (we would join the server again).
+    //
+    std::wstring RestartCommandLine()
+    {
+      int c (0);
+      auto** const a (CommandLineToArgvW(commandLine.c_str(), &c));
+
+      std::wstring r;
+
+      if (a != nullptr)
+      {
+        for (int i (0); i < c; ++i)
+        {
+          const std::wstring v (a[i]);
+
+          if (i != 0 && v.find(L"iw4x://") != std::wstring::npos)
+            continue;
+
+          if (i != 0 && _wcsicmp(v.c_str(), L"+connect") == 0)
+          {
+            ++i; // And its address.
+            continue;
+          }
+
+          if (!r.empty())
+            r.push_back(L' ');
+
+          r += QuoteArgument(v);
+        }
+
+        LocalFree(a);
+      }
+
+      return r;
+    }
+
+    // Start the game again and quit.
     //
     // Note that the new game waits for us to exit (see WaitForRestart()),
     // both so that we get to write the config first and so that it doesn't
@@ -122,14 +226,14 @@ namespace Components
     //
     void Restart()
     {
-      std::wstring c (GetCommandLineW());
+      std::wstring c (RestartCommandLine());
 
       STARTUPINFOW si {};
       si.cb = sizeof(si);
       PROCESS_INFORMATION pi {};
 
       SetEnvironmentVariableA(waitPidVariable, std::to_string(GetCurrentProcessId()).c_str());
-      const bool r (CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi) != FALSE);
+      const bool r (!c.empty() && CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi) != FALSE);
       SetEnvironmentVariableA(waitPidVariable, nullptr);
 
       if (!r)
@@ -155,9 +259,13 @@ namespace Components
         return;
       }
 
-      if (!Utils::IO::WriteFile(ChoiceFile(), std::format("{}\n", Game::SEH_GetLanguageName(l))))
+      const auto f (ChoiceFile());
+      std::error_code e;
+      std::filesystem::create_directories(f.parent_path(), e);
+
+      if (std::ofstream o (f, std::ios::binary); !(o << Game::SEH_GetLanguageName(l) << '\n'))
       {
-        Logger::PrintError(Game::CON_CHANNEL_SYSTEM, "Unable to write {}\n", ChoiceFile());
+        Logger::PrintError(Game::CON_CHANNEL_SYSTEM, "Unable to write {}\n", Utils::String::Convert(f.wstring()));
         return;
       }
 
@@ -173,6 +281,9 @@ namespace Components
   //
   // Note that this is what decides loc_language's default as well (see
   // SEH_InitLanguage()), so the strings and the localized iwds follow.
+  //
+  // Note that the game passes no language to Win_InitLocalization() (it
+  // reads it with Win_GetLanguage() later), so we only update its globals.
   //
   bool Language::Win_InitLocalization_Hk(int* language)
   {
@@ -190,9 +301,6 @@ namespace Components
     strncpy_s(currentName, Game::SEH_GetLanguageName(l), _TRUNCATE);
     *winLanguageName = currentName;
     *winLanguageIndex = l;
-
-    if (language != nullptr)
-      *language = l;
 
     currentLanguage = l;
     return r;
@@ -254,14 +362,6 @@ namespace Components
         d->current.integer = currentLanguage;
         d->latched.integer = currentLanguage;
       }
-
-      // The Japanese strings have NULL_EMPTY, the string menus use for no
-      // hint, read "This playlist requires a map pack that you do not have"
-      // and so every options menu shows that as its hint. Empty it again.
-      //
-      const char* e (Localization::Get("NULL_EMPTY"));
-      if (e != nullptr && *e != '\0' && std::strcmp(e, "NULL_EMPTY") != 0)
-        Localization::Set("NULL_EMPTY", "");
     }, Scheduler::Pipeline::MAIN);
 
     Command::Add("language", [] (const Command::Params* params)
