@@ -1,5 +1,6 @@
 #include "Record.hpp"
 #include "WeaponRecord.hpp"
+#include "WorldRecord.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -130,6 +131,30 @@ namespace Components::IW3
     r.resize (std::strlen (r.c_str ()));
 
     return r;
+  }
+
+  std::optional<std::string> WorldRecord::
+  Parse (std::string_view text, WorldRecord& record)
+  {
+    std::vector<RecordLine> lines;
+
+    if (auto e = ReadRecord (text, header, {"gameplay", "renderer"}, lines))
+      return e;
+
+    WorldRecord r;
+
+    for (const RecordLine& l: lines)
+    {
+      bool* flag (l.Names ("renderer", "iw3_reflection_probes") ? &r.reflection_probes : nullptr);
+
+      if (flag == nullptr)
+        keep_unsupported (l, r.unsupported_gameplay, r.unsupported_renderer);
+      else if (auto e = l.Set (*flag))
+        return e;
+    }
+
+    record = std::move (r);
+    return std::nullopt;
   }
 
   std::optional<std::string> WeaponRecord::
