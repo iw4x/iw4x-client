@@ -10,6 +10,7 @@ namespace Components::IW3
     static constexpr std::string_view header = "iw4x script compatibility 1";
 
     bool character_sets = false;
+    bool destructibles = false;
 
     std::vector<std::string> unsupported_gameplay;
     std::vector<std::string> unsupported_renderer;

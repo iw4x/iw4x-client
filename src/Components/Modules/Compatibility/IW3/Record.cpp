@@ -147,6 +147,7 @@ namespace Components::IW3
     for (const RecordLine& l: lines)
     {
       bool* flag (l.Names ("gameplay", "iw3_character_sets") ? &r.character_sets :
+                  l.Names ("gameplay", "iw3_destructibles")  ? &r.destructibles  :
                                                                nullptr);
 
       if (flag == nullptr)

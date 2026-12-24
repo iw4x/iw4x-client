@@ -1,4 +1,7 @@
 #include "Script.hpp"
+#include "DestructibleScript.hpp"
+
+#include <span>
 
 namespace Components::IW3
 {
@@ -9,6 +12,36 @@ namespace Components::IW3
     constexpr std::string_view level_script_prefix = "maps/mp/";
 
     char error[1024];
+
+    std::string
+    join (std::span<const std::string_view> pieces)
+    {
+      std::string r;
+
+      for (std::string_view p: pieces)
+      {
+        r += p;
+      }
+
+      return r;
+    }
+
+    struct script_source
+    {
+      std::string_view path;
+      std::string source;
+    };
+
+    const std::vector<script_source>&
+    script_sources ()
+    {
+      static const std::vector<script_source> r
+      {
+        {destructible_script_path, join (destructible_script)}
+      };
+
+      return r;
+    }
 
     std::optional<std::string>
     unplayable (std::string_view map)
@@ -34,6 +67,9 @@ namespace Components::IW3
       if (r.character_sets)
         Logger::Print ("Map {} dresses its teams with IW4x's IW3 character sets\n", map);
 
+      if (r.destructibles)
+        Logger::Print ("Map {} runs its destructibles with IW4x's IW3 destructibles service\n", map);
+
       return std::nullopt;
     }
 
@@ -51,6 +87,18 @@ namespace Components::IW3
       std::snprintf (error, sizeof (error), "%s", e->c_str ());
       return false;
     }
+  }
+
+  std::optional<std::string_view> Script::
+  Source (std::string_view path)
+  {
+    for (const script_source& s: script_sources ())
+    {
+      if (s.path == path)
+        return s.source;
+    }
+
+    return std::nullopt;
   }
 
   void Script::
