@@ -442,7 +442,7 @@ namespace Components
         // If it's in the arena file, surely it's a vanilla map that doesn't need teams...
         dependencies.requiresTeamZones = false;
 
-        for (std::size_t j = 0; j < std::extent_v<decltype(Game::newMapArena_t::keys)>; ++j)
+        for (std::size_t j = 0, n = std::min<std::size_t>(entry.numKeys, std::extent_v<decltype(Game::newMapArena_t::keys)>); j != n; ++j)
         {
           const auto* key = entry.keys[j];
           const auto* value = entry.values[j];
@@ -998,7 +998,7 @@ namespace Components
       if (entry.mapName == mapName)
       {
         // Found the map!
-        for (std::size_t j = 0; j < std::extent_v<decltype(Game::newMapArena_t::keys)>; ++j)
+        for (std::size_t j = 0, n = std::min<std::size_t>(entry.numKeys, std::extent_v<decltype(Game::newMapArena_t::keys)>); j != n; ++j)
         {
           const auto* key = entry.keys[j];
           const auto* value = entry.values[j];

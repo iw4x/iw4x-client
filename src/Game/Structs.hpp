@@ -6354,7 +6354,12 @@ namespace Game
     char mapimage[32];
     char keys[32][16];
     char values[32][64];
-    char other[144];
+
+    // The number of keys and values that UI_LoadArenas() filled in. The
+    // slots after them keep whatever an earlier arena left there.
+    //
+    int numKeys;
+    char other[140];
     char mapName[32];
   };
 
@@ -9550,7 +9555,7 @@ namespace Game
   //
   static_assert(sizeof(newMapArena_t) == 0xB20);
   static_assert(offsetof(newMapArena_t, oldMapName) == offsetof(mapInfo, mapLoadName));
-  static_assert(offsetof(newMapArena_t, other) == offsetof(mapInfo, mapCustomCount));
+  static_assert(offsetof(newMapArena_t, numKeys) == offsetof(mapInfo, mapCustomCount));
   static_assert(offsetof(newMapArena_t, mapName) == sizeof(mapInfo));
 
   struct gameTypeInfo
