@@ -76,6 +76,7 @@
 #include "Modules/Compatibility/IW3/SkinTechnique.hpp"
 #include "Modules/Compatibility/IW3/ProbeEncoding.hpp"
 #include "Modules/Compatibility/IW3/MaterialSort.hpp"
+#include "Modules/Compatibility/IW3/ScriptCompat.hpp"
 #include "Modules/SlowMotion.hpp"
 #include "Modules/StartupMessages.hpp"
 #include "Modules/Stats.hpp"
@@ -203,6 +204,7 @@ namespace Components
     Register(new SkinTechnique());
     Register(new ProbeEncoding());
     Register(new MaterialSort());
+    Register(new ScriptCompat());
     Register(new SlowMotion());
     Register(new Sound());
     Register(new StartupMessages());
