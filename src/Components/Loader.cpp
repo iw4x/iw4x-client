@@ -71,6 +71,7 @@
 #include "Modules/ServerInfo.hpp"
 #include "Modules/ServerList.hpp"
 #include "Modules/Session.hpp"
+#include "Modules/Compatibility/IW3/SkinTechnique.hpp"
 #include "Modules/SlowMotion.hpp"
 #include "Modules/StartupMessages.hpp"
 #include "Modules/Stats.hpp"
@@ -193,6 +194,7 @@ namespace Components
     Register(new ServerInfo());
     Register(new ServerList());
     Register(new Session());
+    Register(new SkinTechnique());
     Register(new SlowMotion());
     Register(new Sound());
     Register(new StartupMessages());
