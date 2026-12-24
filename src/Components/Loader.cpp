@@ -34,6 +34,7 @@
 #include "Modules/Discord.hpp"
 #include "Modules/Discovery.hpp"
 #include "Modules/Download.hpp"
+#include "Modules/Compatibility/IW3/Weapon.hpp"
 #include "Modules/Elevators.hpp"
 #include "Modules/Events.hpp"
 #include "Modules/FastFiles.hpp"
@@ -153,6 +154,7 @@ namespace Components
     Register(new Discord());
     Register(new Discovery());
     Register(new Download());
+    Register(new IW3::Weapon());
     Register(new Elevators());
     Register(new Events());
     Register(new FastFiles());
