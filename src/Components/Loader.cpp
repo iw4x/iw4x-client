@@ -34,6 +34,7 @@
 #include "Modules/Discord.hpp"
 #include "Modules/Discovery.hpp"
 #include "Modules/Download.hpp"
+#include "Modules/Compatibility/IW3/DroppedAmmo.hpp"
 #include "Modules/Compatibility/IW3/WeaponCompat.hpp"
 #include "Modules/Elevators.hpp"
 #include "Modules/Events.hpp"
@@ -155,6 +156,7 @@ namespace Components
     Register(new Discovery());
     Register(new Download());
     Register(new WeaponCompat());
+    Register(new DroppedAmmo());
     Register(new Elevators());
     Register(new Events());
     Register(new FastFiles());
