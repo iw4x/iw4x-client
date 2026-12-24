@@ -1,4 +1,5 @@
 #include "Record.hpp"
+#include "ScriptRecord.hpp"
 #include "WeaponRecord.hpp"
 #include "WorldRecord.hpp"
 
@@ -131,6 +132,31 @@ namespace Components::IW3
     r.resize (std::strlen (r.c_str ()));
 
     return r;
+  }
+
+  std::optional<std::string> ScriptRecord::
+  Parse (std::string_view text, ScriptRecord& record)
+  {
+    std::vector<RecordLine> lines;
+
+    if (auto e = ReadRecord (text, header, {"gameplay", "renderer"}, lines))
+      return e;
+
+    ScriptRecord r;
+
+    for (const RecordLine& l: lines)
+    {
+      bool* flag (l.Names ("gameplay", "iw3_character_sets") ? &r.character_sets :
+                                                               nullptr);
+
+      if (flag == nullptr)
+        keep_unsupported (l, r.unsupported_gameplay, r.unsupported_renderer);
+      else if (auto e = l.Set (*flag))
+        return e;
+    }
+
+    record = std::move (r);
+    return std::nullopt;
   }
 
   std::optional<std::string> WorldRecord::
