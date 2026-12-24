@@ -2,6 +2,8 @@
 
 #include "ScriptError.hpp"
 
+#include "Components/Modules/Compatibility/IW3/DestructibleService.hpp"
+
 #define SCRIPT_ERROR_PATCH
 
 namespace Components::GSC
@@ -765,9 +767,37 @@ namespace Components::GSC
     return sourceBuf;
   }
 
+  // The idea here is that the implementation of a compatibility service
+  // belongs to the version of the client that is going to run it. A converted
+  // map may retain a reference to the service's script, potentially for quite
+  // some time after the map was originally converted, during which we may
+  // have made changes to how the service interacts with the game.
+  //
+  // We intercept the loading of the script and supply the source embedded in
+  // the client itself. This way the version of the script we end up running
+  // is always the one that corresponds to the native implementation of the
+  // service in this particular build of IW4x, regardless of what copies of
+  // the script might be present on the file system or in a fastfile.
+  //
+  char* ScriptError::Scr_ReadFile_Service(const char* extFilename, const char* codePos, bool archive)
+  {
+    const auto& source = DestructibleService::Source();
+    const auto len = static_cast<int>(source.size());
+    auto* sourceBuf = static_cast<char*>(Game::Hunk_AllocateTempMemoryHigh(len + 1)); // Scr_ReadFile_Service
+    std::memcpy(sourceBuf, source.data(), source.size());
+    sourceBuf[len] = '\0';
+    Scr_AddSourceBufferInternal(extFilename, codePos, sourceBuf, len, true, archive);
+    return sourceBuf;
+  }
+
   char* ScriptError::Scr_ReadFile(const char* filename, const char* extFilename, const char* codePos, bool archive)
   {
     Game::fileHandle_t file;
+
+    if (extFilename == DestructibleService::path)
+    {
+      return Scr_ReadFile_Service(extFilename, codePos, archive);
+    }
 
     if (Game::FS_FOpenFileRead(extFilename, &file) < 0)
     {

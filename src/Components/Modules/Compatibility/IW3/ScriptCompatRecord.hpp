@@ -14,6 +14,7 @@ namespace Components::ScriptCompatRecord
   struct Record
   {
     bool iw3_character_sets = false;
+    bool iw3_destructibles = false;
 
     std::vector<std::string> unsupported_gameplay;
     std::vector<std::string> unsupported_renderer;
@@ -67,6 +68,8 @@ namespace Components::ScriptCompatRecord
       bool* known (nullptr);
       if (words[0] == "gameplay" && words[1] == "iw3_character_sets")
         known = &r.iw3_character_sets;
+      else if (words[0] == "gameplay" && words[1] == "iw3_destructibles")
+        known = &r.iw3_destructibles;
 
       if (known != nullptr)
       {

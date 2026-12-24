@@ -79,6 +79,7 @@ namespace Components::GSC
     static Game::SourceBufferInfo* Scr_GetNewSourceBuffer();
     static void Scr_AddSourceBufferInternal(const char* extFilename, const char* codePos, char* sourceBuf, int len, bool doEolFixup, bool archive);
     static char* Scr_ReadFile_FastFile(const char* filename, const char* extFilename, const char* codePos, bool archive);
+    static char* Scr_ReadFile_Service(const char* extFilename, const char* codePos, bool archive);
     static char* Scr_ReadFile_LoadObj(const char* filename, const char* extFilename, const char* codePos, bool archive);
     static char* Scr_ReadFile(const char* filename, const char* extFilename, const char* codePos, bool archive);
     static char* Scr_AddSourceBuffer(const char* filename, const char* extFilename, const char* codePos, bool archive);

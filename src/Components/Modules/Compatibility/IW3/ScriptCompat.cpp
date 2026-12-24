@@ -127,6 +127,9 @@ namespace Components
         if (record.iw3_character_sets)
           Logger::Print ("Map {} dresses its teams with IW4x's IW3 character sets\n", map);
 
+        if (record.iw3_destructibles)
+          Logger::Print ("Map {} runs its destructibles with IW4x's IW3 destructibles service\n", map);
+
         return true;
       }
 
