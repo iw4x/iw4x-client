@@ -259,15 +259,6 @@ namespace Components
       }
     }
 
-    if (type == Game::XAssetType::ASSET_TYPE_STRINGTABLE)
-    {
-      if (FastFiles::Current() == "mp_cross_fire")
-      {
-        *restrict = true;
-        return;
-      }
-    }
-
     if (type == Game::XAssetType::ASSET_TYPE_MAP_ENTS)
     {
       std::string entitiesFilename = name;
@@ -785,7 +776,7 @@ namespace Components
   void Maps::UpdateDlcStatus()
   {
     bool hasAllDlcs = true;
-    std::vector<bool> hasDlc;
+    std::unordered_map<int, bool> hasDlc;
     for (auto& pack : Maps::DlcPacks)
     {
       bool hasAllMaps = true;
@@ -799,15 +790,15 @@ namespace Components
         }
       }
 
-      hasDlc.push_back(hasAllMaps);
+      hasDlc[pack.index] = hasAllMaps;
       Dvar::Var(Utils::String::VA("isDlcInstalled_%d", pack.index)).set(hasAllMaps ? true : false);
     }
 
-    // Must have all of dlc 3 to 5 or it causes issues
+    // Must have both dlc 3 and 5 or it causes issues
     static bool sentMessage = false;
-    if (hasDlc.size() >= 5 && (hasDlc[2] || hasDlc[3] || hasDlc[4]) && (!hasDlc[2] || !hasDlc[3] || !hasDlc[4]) && !sentMessage)
+    if (hasDlc[3] != hasDlc[5] && !sentMessage)
     {
-      StartupMessages::AddMessage("Warning:\n You only have some of DLCs 3-5 which are all required to be installed to work. There may be issues with those maps.");
+      StartupMessages::AddMessage("Warning:\n You only have one of DLCs 3 and 5 which are both required to be installed to work. There may be issues with those maps.");
       sentMessage = true;
     }
 
@@ -1042,8 +1033,8 @@ namespace Components
 
         Maps::AddDlc({ 1, "Stimulus Pack", {"mp_complex", "mp_compact", "mp_storm", "mp_overgrown", "mp_crash"} });
         Maps::AddDlc({ 2, "Resurgence Pack", {"mp_abandon", "mp_vacant", "mp_trailerpark", "mp_strike", "mp_fuel2"} });
-        Maps::AddDlc({ 3, "IW4x Classics", {"mp_nuked", "mp_cross_fire", "mp_cargoship", "mp_bloc", "mp_killhouse", "mp_bog_sh", "mp_cargoship_sh", "mp_shipment", "mp_shipment_long", "mp_rust_long", "mp_firingrange", "mp_bloc_sh", "mp_crash_tropical", "mp_estate_tropical", "mp_fav_tropical", "mp_storm_spring"} });
-        Maps::AddDlc({ 4, "Call Of Duty 4 Pack", {"mp_farm", "mp_backlot", "mp_pipeline", "mp_countdown", "mp_crash_snow", "mp_carentan", "mp_broadcast", "mp_showdown", "mp_convoy", "mp_citystreets"} });
+        Maps::AddDlc({ 3, "IW4x Classics", {"mp_nuked", "mp_cargoship", "mp_bloc", "mp_killhouse", "mp_bog_sh", "mp_cargoship_sh", "mp_shipment", "mp_shipment_long", "mp_rust_long", "mp_firingrange", "mp_bloc_sh", "mp_crash_tropical", "mp_estate_tropical", "mp_fav_tropical", "mp_storm_spring"} });
+        Maps::AddDlc({ 4, "Modern Warfare Pack", {"mp_iw3_convoy", "mp_iw3_backlot", "mp_iw3_bloc", "mp_iw3_bog", "mp_iw3_broadcast", "mp_iw3_carentan", "mp_iw3_countdown", "mp_iw3_crash", "mp_iw3_creek", "mp_iw3_crossfire", "mp_iw3_citystreets", "mp_iw3_farm", "mp_iw3_killhouse", "mp_iw3_overgrown", "mp_iw3_pipeline", "mp_iw3_shipment", "mp_iw3_showdown", "mp_iw3_strike", "mp_iw3_vacant", "mp_iw3_cargoship", "mp_iw3_crash_snow"} });
         Maps::AddDlc({ 5, "Modern Warfare 3 Pack", {"mp_dome", "mp_hardhat", "mp_paris", "mp_seatown", "mp_bravo", "mp_underground", "mp_plaza2", "mp_village", "mp_alpha"} });
 
         Maps::UpdateDlcStatus();
