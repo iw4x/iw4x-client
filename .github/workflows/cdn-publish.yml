@@ -94,6 +94,26 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           files='[]'
 
+          add ()
+          {
+            local f="$1" p="$2" sha256 size executable=false
+
+            sha256="$(sha256sum "$p" | cut -d ' ' -f 1)"
+            size="$(stat -c %s "$p")"
+
+            mkdir -p "objects/objects/${sha256:0:2}"
+            cp "$p" "objects/objects/${sha256:0:2}/$sha256"
+
+            if [ -x "$p" ]; then
+              executable=true
+            fi
+
+            files="$(jq -c --arg path "$f" --argjson size "$size" --arg sha256 "$sha256" \
+              --argjson executable "$executable" \
+              '. + [{path: $path, size: $size, sha256: $sha256}
+                    + (if $executable then {executable: true} else {} end)]' <<< "$files")"
+          }
+
           for f in iw4x.dll sentry-crash.exe sentry-wer.dll; do
             p="binaries/$f"
 
@@ -102,15 +122,20 @@ jobs:
               exit 1
             fi
 
-            sha256="$(sha256sum "$p" | cut -d ' ' -f 1)"
-            size="$(stat -c %s "$p")"
-
-            mkdir -p "objects/objects/${sha256:0:2}"
-            cp "$p" "objects/objects/${sha256:0:2}/$sha256"
-
-            files="$(jq -c --arg path "$f" --argjson size "$size" --arg sha256 "$sha256" \
-              '. + [{path: $path, size: $size, sha256: $sha256}]' <<< "$files")"
+            chmod -x "$p"
+            add "$f" "$p"
           done
+
+          while IFS= read -r -d '' f; do
+            p="dist/$f"
+
+            if [ -L "$p" ]; then
+              echo "::error::$p is a symbolic link"
+              exit 1
+            fi
+
+            add "$f" "$p"
+          done < <(cd dist && find . \( -type f -o -type l \) -printf '%P\0' | LC_ALL=C sort -z)
 
           mkdir -p manifests/components/client/builds
           m="manifests/components/client/builds/$BUILD.json"
@@ -121,7 +146,8 @@ jobs:
             --arg created "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
             --argjson files "$files" \
             '{format: 1, component: "client", version: $version, commit: $commit,
-              created: $created, files: $files, moves: [], removes: []}' > "$m"
+              created: $created, files: $files,
+              moves: [{from: "iw4x (x86).exe", to: "iw4x.exe"}], removes: []}' > "$m"
 
           if [ -n "$CHANNEL" ]; then
             cp "$m" "manifests/components/client/$CHANNEL.json"
