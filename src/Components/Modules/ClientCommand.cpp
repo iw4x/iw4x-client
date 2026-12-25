@@ -339,6 +339,27 @@ namespace Components
       CheatsScopedLock cheatsLock;
       Cmd_UFO_f(ent, nullptr);
     });
+
+    // PlayerCmd_Suicide zeroes the health before calling player_die, which
+    // ignores players in noclip or ufo, so they end up with no health but never
+    // die. The stock scripts do this to anyone touching a trigger_hurt.
+    //
+    // Skip these players instead, the same as G_Damage does. Also check pm_type,
+    // which is what player_die goes by, since it lags behind the flags.
+    //
+    GSC::Script::AddMethod("Suicide", [](const Game::scr_entref_t entref) // gsc: self Suicide();
+    {
+      const auto* ent = GSC::Script::Scr_GetPlayerEntity(entref);
+      const auto* client = ent->client;
+
+      if ((client->flags & (Game::CF_BIT_NOCLIP | Game::CF_BIT_UFO)) ||
+          client->ps.pm_type == Game::PM_NOCLIP || client->ps.pm_type == Game::PM_UFO)
+      {
+        return;
+      }
+
+      Utils::Hook::Call<void(Game::scr_entref_t)>(0x140197D20)(entref); // PlayerCmd_Suicide
+    }, false, true);
   }
 
   const char* ClientCommand::EntInfoLine(const int entNum)
