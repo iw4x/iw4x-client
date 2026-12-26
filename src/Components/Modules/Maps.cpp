@@ -168,10 +168,12 @@ namespace Components
       team.allocFlags = zoneInfo->allocFlags;
       team.freeFlags = zoneInfo->freeFlags;
 
-      team.name = allocator.duplicateString(std::format("iw4x_team_{}", teams.first));
+      // Each team set comes with a zone named after the set.
+      //
+      team.name = allocator.duplicateString(teams.first);
       data.push_back(team);
 
-      team.name = allocator.duplicateString(std::format("iw4x_team_{}", teams.second));
+      team.name = allocator.duplicateString(teams.second);
       data.push_back(team);
     }
 
