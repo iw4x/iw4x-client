@@ -752,9 +752,6 @@ namespace Components
     GSC::Script::AddFunction ("setvoteyescount", GScr_SetVoteYesCount);
     GSC::Script::AddFunction ("setvotenocount",  GScr_SetVoteNoCount);
 
-    Menus::Add("ui_mp/scriptmenus/callvote.menu");
-    Menus::Add("ui_mp/scriptmenus/kickplayer.menu");
-
     UIScript::Add("voteKick", []([[maybe_unused]] const UIScript::Token& token, [[maybe_unused]] const Game::uiInfo_s* info)
     {
       if (info->playerIndex >= 0 && info->playerIndex < Game::sharedUiInfo->playerCount)
