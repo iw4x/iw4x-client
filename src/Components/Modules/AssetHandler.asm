@@ -19,6 +19,7 @@ AssetHandler_OverrideAssetStub PROC FRAME
  .endprolog
 
   mov         ecx, ebp
+  mov         rdx, rbx
   call        AssetHandler_ShouldOverrideAsset
 
   add         rsp, 28h
