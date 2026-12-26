@@ -747,6 +747,27 @@ namespace zone
             p.push_back ({action::copy, e.path (), move (t)});
         }
       }
+
+      // Drop the copies whose original is gone. The game reads whatever is
+      // in basegame_root, so a copy we keep after a release (or the switch
+      // from the rawfiles to the assets) drops its original would carry on
+      // being loaded as if it were still installed. Nothing removes these
+      // for us: the launcher and Xi only ever touch the originals.
+      //
+      // Note that we only put copies here, so anything we haven't seen in
+      // either location above is one of ours that has outlived its original.
+      //
+      error_code ec;
+      for (fs::recursive_directory_iterator i (basegame_root, ec), e;
+           !ec && i != e;
+           i.increment (ec))
+      {
+        if (!i->is_regular_file (ec))
+          continue;
+
+        if (!seen.contains (i->path ().lexically_relative (basegame_root)))
+          p.push_back ({action::remove, i->path (), {}});
+      }
     }
 
     // Whether f, a fastfile in one of the groups, is a leftover that its copy
@@ -905,6 +926,24 @@ namespace zone
             if (redo || stale (e.path (), t))
               p.push_back ({action::convert, e.path (), move (t)});
           }
+        }
+
+        // Drop the copies whose original is gone from both the group and
+        // source_root, for the same reason as in plan_basegame(): since
+        // converted_root comes first in the search path, the game would keep
+        // loading such a copy (say, a team fastfile that the assets no longer
+        // ship) as if it were still installed.
+        //
+        error_code ec;
+        for (fs::directory_iterator i (converted_root / g.name, ec), e;
+             !ec && i != e;
+             i.increment (ec))
+        {
+          if (!fastfile (i->path ()) || !i->is_regular_file (ec))
+            continue;
+
+          if (!seen.contains (i->path ().filename ().generic_string ()))
+            p.push_back ({action::remove, i->path (), {}});
         }
       }
     }
