@@ -687,11 +687,15 @@ namespace zone
     // conversion. If this fails, then the next start converts everything
     // again, which costs time but is otherwise harmless.
     //
+    // Note that we don't create converted_root just for this: with nothing
+    // converted there is nothing for the revision to describe, and the
+    // assets no longer need the directory at all.
+    //
     void
     record_revision ()
     {
-      error_code ec;
-      fs::create_directories (converted_root, ec);
+      if (error_code ec; !fs::is_directory (converted_root, ec))
+        return;
 
       ofstream os (revision_file, ios::trunc);
       os << conversion_revision << '\n';
