@@ -1,5 +1,6 @@
 #include "Script.hpp"
 #include "DestructibleScript.hpp"
+#include "GlobalEffectsScript.hpp"
 #include "OldSchoolScript.hpp"
 
 #include <span>
@@ -38,8 +39,9 @@ namespace Components::IW3
     {
       static const std::vector<script_source> r
       {
-        {destructible_script_path, join (destructible_script)},
-        {oldschool_script_path,    join (oldschool_script)}
+        {destructible_script_path,   join (destructible_script)},
+        {global_effects_script_path, join (global_effects_script)},
+        {oldschool_script_path,      join (oldschool_script)}
       };
 
       return r;
