@@ -15,6 +15,16 @@ namespace Components
     {
       return std::format("zone\\{}\\", group);
     }
+
+    std::string ZoneFile(const std::string_view zone)
+    {
+      constexpr std::string_view iw3_map ("mp_iw3_");
+
+      if (zone.starts_with(iw3_map))
+        return std::format("iw3/mp_{}", zone.substr(iw3_map.size()));
+
+      return std::string(zone);
+    }
   }
 
   std::vector<std::string> FastFiles::ZonePaths;
@@ -50,6 +60,9 @@ namespace Components
     {
       data.push_back({ "iw4/patch_mp", 1, 0 });
     }
+
+    if (FastFiles::Exists("iw3/patch_mp"))
+      data.push_back({ "iw3/patch_mp", 1, 0 });
 
     // Mods are usually built for x86, so convert the mod's zone before IW4
     // reads it (see ZoneConvert). If that fails, then we leave the zone out,
@@ -149,7 +162,7 @@ namespace Components
   bool FastFiles::Exists(const std::string& file)
   {
     std::string path = FastFiles::GetZoneLocation(file.data());
-    path.append(file);
+    path.append(ZoneFile(file));
 
     if (!Utils::String::EndsWith(path, ".ff"))
     {
@@ -255,7 +268,7 @@ namespace Components
     for (auto& path : paths)
     {
       const auto* dir = (*Game::fs_basepath)->current.string;
-      auto absoluteFile = std::format("{}\\{}{}", dir, path, file);
+      auto absoluteFile = std::format("{}\\{}{}", dir, path, ZoneFile(file));
 
       // No ".ff" appended, append it manually
       if (!Utils::String::EndsWith(absoluteFile, ".ff"))
@@ -460,7 +473,7 @@ namespace Components
     // TODO: this is where user map and mod.ff check should happen
     if (source == Game::FFD_DEFAULT)
     {
-      (void)sprintf_s(filename, size, "%s\\%s%s.ff", FileSystem::Sys_DefaultInstallPath_Hk(), GetZoneLocation(zoneName), zoneName);
+      (void)sprintf_s(filename, size, "%s\\%s%s.ff", FileSystem::Sys_DefaultInstallPath_Hk(), GetZoneLocation(zoneName), ZoneFile(zoneName).c_str());
     }
   }
 
@@ -469,7 +482,7 @@ namespace Components
     // TODO: this is where user map and mod.ff check should happen
     if (source == Game::FFD_DEFAULT)
     {
-      (void)sprintf_s(filename, size, "%s\\%s%s.ff", FileSystem::Sys_HomePath_Hk(), GetZoneLocation(zoneName), zoneName);
+      (void)sprintf_s(filename, size, "%s\\%s%s.ff", FileSystem::Sys_HomePath_Hk(), GetZoneLocation(zoneName), ZoneFile(zoneName).c_str());
     }
   }
 
@@ -565,18 +578,21 @@ namespace Components
   }
 
   // If the zone isn't in the install, then try the home path, the same as
-  // DB_FileExists_Hk() does.
+  // DB_FileExists_Hk() does. Note that the file may not be named after the
+  // zone (see ZoneFile()).
   //
   Game::Sys_File FastFiles::Sys_CreateFile_Stub(const char* dir, const char* filename)
   {
     static_assert(sizeof(Game::Sys_File) == sizeof(HANDLE));
 
-    auto file = Game::Sys_CreateFile(dir, filename);
+    const std::string name (ZoneFile(filename));
+
+    auto file = Game::Sys_CreateFile(dir, name.c_str());
 
     static const std::filesystem::path home = FileSystem::Sys_HomePath_Hk();
     if (file.handle == INVALID_HANDLE_VALUE && !home.empty())
     {
-      file.handle = Game::Sys_OpenFileReliable(Utils::String::VA("%s\\%s%s", FileSystem::Sys_HomePath_Hk(), dir, filename));
+      file.handle = Game::Sys_OpenFileReliable(Utils::String::VA("%s\\%s%s", FileSystem::Sys_HomePath_Hk(), dir, name.c_str()));
     }
 
     return file;

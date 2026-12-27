@@ -129,6 +129,14 @@ namespace Components
     else
     {
       data = RawFiles::ReadRawFile(name, buffer, size);
+
+      std::string iw3 (static_cast<std::size_t> (size), '\0');
+
+      if (const char* r = RawFiles::ReadRawFile("iw3/basemaps.arena", iw3.data(), size))
+      {
+        data += '\n';
+        data += r;
+      }
     }
 
     strncpy_s(buffer, size, data.data(), _TRUNCATE);
@@ -168,12 +176,21 @@ namespace Components
       team.allocFlags = zoneInfo->allocFlags;
       team.freeFlags = zoneInfo->freeFlags;
 
-      // Each team set comes with a zone named after the set.
-      //
-      team.name = allocator.duplicateString(teams.first);
+      if (teams.first.starts_with("iw3_") || teams.second.starts_with("iw3_"))
+      {
+        team.name = "iw3/common_mp";
+        data.push_back(team);
+      }
+
+      auto zone = [] (const std::string& set)
+      {
+        return set.starts_with("iw3_") ? "iw3/" + set.substr(4) : set;
+      };
+
+      team.name = allocator.duplicateString(zone(teams.first));
       data.push_back(team);
 
-      team.name = allocator.duplicateString(teams.second);
+      team.name = allocator.duplicateString(zone(teams.second));
       data.push_back(team);
     }
 

@@ -281,6 +281,7 @@ namespace Components
 
   void FileSystem::RegisterFolders()
   {
+    RegisterFolder("main/iw3");
     RegisterFolder("main/iw4");
     RegisterFolder("userraw");
   }

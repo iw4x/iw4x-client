@@ -233,6 +233,9 @@ namespace Components
     case Game::ASSET_TYPE_LOCALIZE_ENTRY:
       return zone == FastFiles::LocalizedZone();
 
+    case Game::ASSET_TYPE_RAWFILE:
+      return zone == "iw3/common_mp";
+
     default:
       return false;
     }
