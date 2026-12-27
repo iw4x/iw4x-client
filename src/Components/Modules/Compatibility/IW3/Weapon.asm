@@ -3,6 +3,7 @@ option casemap:none
 EXTERN IW3_Weapon_SuppressesMissileFire:PROC
 EXTERN IW3_Weapon_SkipsStick:PROC
 EXTERN IW3_Weapon_CrosshairOffset:PROC
+EXTERN IW3_Weapon_IgnoresTurretUseHeight:PROC
 
 .code
 
@@ -79,6 +80,35 @@ skip:
   xchg        rax, [rsp]
   ret
 IW3_Weapon_StickinessStub ENDP
+
+IW3_Weapon_TurretUseHeightStub PROC
+  sub         rsp, 20h
+  mov         rcx, rbx
+  call        IW3_Weapon_IgnoresTurretUseHeight
+  add         rsp, 20h
+  mov         rcx, rbx
+  test        al, al
+  jnz         usable
+
+  movss       xmm1, dword ptr [rbx+140h]
+  mov         rax, 1403E2CE4h
+  addss       xmm1, dword ptr [rax]
+  movss       xmm0, dword ptr [rdi+140h]
+  comiss      xmm0, xmm1
+  ja          refuse
+
+usable:
+  push        rax
+  mov         rax, 14018ECFEh
+  xchg        rax, [rsp]
+  ret
+
+refuse:
+  push        rax
+  mov         rax, 14018EE4Bh
+  xchg        rax, [rsp]
+  ret
+IW3_Weapon_TurretUseHeightStub ENDP
 
 IW3_Weapon_CrosshairOffsetStub PROC
   mov         rdx, rbx

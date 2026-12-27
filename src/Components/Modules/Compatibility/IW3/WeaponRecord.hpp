@@ -18,6 +18,7 @@ namespace Components::IW3
     bool dropped_clip = false;
     bool missile_fire = false;
     bool stickiness = false;
+    bool turret_use = false;
     bool ads_crosshair = false;
     bool hide_tags = false;
     std::optional<Tracer> tracer;

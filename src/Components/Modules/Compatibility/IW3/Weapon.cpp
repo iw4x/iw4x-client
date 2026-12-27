@@ -20,6 +20,7 @@ namespace Components::IW3
     constexpr std::uintptr_t grenade_fire_notify = 0x140170F78;
     constexpr std::uintptr_t rocket_fire_notify = 0x140171646;
     constexpr std::uintptr_t missile_stick = 0x14016F7C6;
+    constexpr std::uintptr_t turret_use_height = 0x14018ECDD;
 
     constexpr std::uintptr_t crosshair_offset = 0x1400B9150;
     constexpr std::uintptr_t crosshair_offset_call = 0x1400A98F4;
@@ -34,6 +35,8 @@ namespace Components::IW3
     constexpr std::size_t hide_tag_count = 32;
     constexpr int tracer_random_range = 32768;
     constexpr float degrees_to_radians = 0.0174532925f;
+
+    static_assert (offsetof (Game::gentity_s, s.weapon) == 0xCC);
 
     RecordCache<const Game::WeaponDef*, std::optional<WeaponRecord>> records;
 
@@ -271,6 +274,13 @@ namespace Components::IW3
     return ads_crosshair_offset (o, def->fAdsAimPitch, f, cg_field<float> (cg, cg_tan_half_fov_y));
   }
 
+  bool Weapon::
+  IgnoresTurretUseHeight (const Game::gentity_s* turret)
+  {
+    std::optional<WeaponRecord> r (Find (Game::BG_GetWeaponDef (turret->s.weapon)));
+    return r && r->turret_use;
+  }
+
   int Weapon::
   SelectEventTracer (int local_client, Game::WeaponDef* def, Game::centity_s* cent)
   {
@@ -327,6 +337,7 @@ namespace Components::IW3
     Utils::Hook (missile_stick, IW3_Weapon_StickinessStub, HOOK_JUMP).install ()->quick ();
     Utils::Hook (crosshair_offset_call, IW3_Weapon_CrosshairOffsetStub, HOOK_CALL).install ()->quick ();
     Utils::Hook (hide_view_model_tags_call, HideViewModelTags, HOOK_CALL).install ()->quick ();
+    Utils::Hook (turret_use_height, IW3_Weapon_TurretUseHeightStub, HOOK_JUMP).install ()->quick ();
   }
 }
 
@@ -346,4 +357,10 @@ float
 IW3_Weapon_CrosshairOffset (const Game::cg_s* cg, const Game::WeaponDef* def)
 {
   return Components::IW3::Weapon::CrosshairOffset (cg, def);
+}
+
+bool
+IW3_Weapon_IgnoresTurretUseHeight (const Game::gentity_s* turret)
+{
+  return Components::IW3::Weapon::IgnoresTurretUseHeight (turret);
 }

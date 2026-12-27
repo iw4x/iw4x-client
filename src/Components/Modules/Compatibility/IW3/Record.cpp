@@ -215,6 +215,7 @@ namespace Components::IW3
       bool* flag (l.Names ("gameplay", "iw3_dropped_clip")  ? &r.dropped_clip  :
                   l.Names ("gameplay", "iw3_missile_fire")  ? &r.missile_fire  :
                   l.Names ("gameplay", "iw3_stickiness")    ? &r.stickiness    :
+                  l.Names ("gameplay", "iw3_turret_use")    ? &r.turret_use    :
                   l.Names ("renderer", "iw3_ads_crosshair") ? &r.ads_crosshair :
                   l.Names ("renderer", "iw3_hide_tags")     ? &r.hide_tags     :
                                                               nullptr);
