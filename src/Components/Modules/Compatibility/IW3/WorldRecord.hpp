@@ -10,6 +10,9 @@ namespace Components::IW3
     static constexpr std::string_view header = "iw4x world compatibility 1";
 
     bool reflection_probes = false;
+    bool fog_blend = false;
+    bool glow = false;
+    std::vector<std::string> gamma_blend;
 
     std::vector<std::string> unsupported_gameplay;
     std::vector<std::string> unsupported_renderer;

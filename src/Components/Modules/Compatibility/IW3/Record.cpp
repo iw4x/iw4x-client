@@ -172,7 +172,24 @@ namespace Components::IW3
 
     for (const RecordLine& l: lines)
     {
-      bool* flag (l.Names ("renderer", "iw3_reflection_probes") ? &r.reflection_probes : nullptr);
+      if (l.Names ("renderer", "iw3_gamma_blend"))
+      {
+        if (l.arguments.size () != 1)
+          return l.Error ("doesn't name one material");
+
+        std::string m (l.arguments.front ());
+
+        if (std::ranges::find (r.gamma_blend, m) != r.gamma_blend.end ())
+          return l.Error ("repeats a material");
+
+        r.gamma_blend.push_back (std::move (m));
+        continue;
+      }
+
+      bool* flag (l.Names ("renderer", "iw3_reflection_probes") ? &r.reflection_probes :
+                  l.Names ("renderer", "iw3_fog_blend")         ? &r.fog_blend         :
+                  l.Names ("renderer", "iw3_glow")              ? &r.glow              :
+                                                                  nullptr);
 
       if (flag == nullptr)
         keep_unsupported (l, r.unsupported_gameplay, r.unsupported_renderer);
