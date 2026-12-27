@@ -17,7 +17,7 @@ namespace Components
   {
     // The zone that ships the playlist as a rawfile.
     //
-    constexpr const char* PlaylistZone = "iw4x_code_post_gfx_mp";
+    constexpr const char* PlaylistZone = "iw4/code_post_gfx_mp";
   }
 
   // Load the playlist, unless we have it already, and return true if we have

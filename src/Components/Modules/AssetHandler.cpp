@@ -153,7 +153,7 @@ namespace Components
     // restarts (after a mod change, say), possibly after mod.ff. So without
     // this they would take the mod's menus back.
     //
-    if (zone.starts_with("iw4x_") && Game::DB_GetZoneName(*entry) == "mod")
+    if (FastFiles::IsOurZone(zone) && Game::DB_GetZoneName(*entry) == "mod")
       return false;
 
     switch (type)
@@ -174,7 +174,7 @@ namespace Components
     // if they override IW4's.
     //
     case Game::ASSET_TYPE_STRINGTABLE:
-      return zone == "mod" || zone.starts_with("iw4x_");
+      return zone == "mod" || FastFiles::IsOurZone(zone);
 
     // Let mod.ff and our zones replace the stock menus, along with the menu
     // lists that load them.
@@ -192,7 +192,7 @@ namespace Components
     //
     case Game::ASSET_TYPE_MENU:
     case Game::ASSET_TYPE_MENULIST:
-      return zone == "mod" || zone.starts_with("iw4x_");
+      return zone == "mod" || FastFiles::IsOurZone(zone);
 
     // Let our zones replace stock images. This is how we change the cursor,
     // for example: the stock ui_cursor material draws 3_cursor3, so once our
@@ -203,9 +203,9 @@ namespace Components
     // change, though, so presumably this stays far below that.
     //
     case Game::ASSET_TYPE_IMAGE:
-      return zone.starts_with("iw4x_");
+      return FastFiles::IsOurZone(zone);
 
-    // Let iw4x_code_post_gfx_mp replace IW4's mp/playerdata.def with ours.
+    // Let iw4/code_post_gfx_mp replace IW4's mp/playerdata.def with ours.
     //
     // We use 15 custom classes (see StructuredData), but IW4's def only has
     // room for 10, so writing to any of the other five fails with "Error
@@ -221,7 +221,7 @@ namespace Components
     // own.
     //
     case Game::ASSET_TYPE_STRUCTURED_DATA_DEF:
-      return zone == "mod" || zone == "iw4x_code_post_gfx_mp";
+      return zone == "mod" || zone == "iw4/code_post_gfx_mp";
 
     // Our localized zone loads after the stock ones and is there to replace
     // some of their strings, not only to add new ones. Note that some of the
@@ -231,7 +231,7 @@ namespace Components
     // every such replacement is silently ignored.
     //
     case Game::ASSET_TYPE_LOCALIZE_ENTRY:
-      return zone.starts_with("iw4x_localized_");
+      return zone == FastFiles::LocalizedZone();
 
     default:
       return false;
@@ -522,8 +522,8 @@ namespace Components
     Game::ReallocateAssetPool(Game::ASSET_TYPE_MENU, 740 * 2);
 
     // double rawfile asset pool
-    // loading iw4x_patch_mp.ff exhausts the entire rawfile pool, as
-    // rawfiles from iw4x_00.iwd have been moved to iw4x_patch_mp.ff
+    // loading iw4/patch_mp.ff exhausts the entire rawfile pool, as
+    // rawfiles from iw4x_00.iwd have been moved to iw4/patch_mp.ff
     Game::ReallocateAssetPool(Game::ASSET_TYPE_RAWFILE, 1024 * 2);
   }
 

@@ -773,14 +773,14 @@ namespace Components
   // copies, but a new menu is only in our list, which the UI never reads.
   //
   // So a menu that IW4 doesn't have goes into a list that our zone names
-  // after itself (ui_mp/iw4x_localized_ui_mp.txt, say), and these are the
-  // lists we go through here.
+  // after itself (ui_mp/iw4x_localized_ui_mp.txt for our localized zone,
+  // say), and these are the lists we go through here.
   //
   // Note that a zone also has a menu list for each .menu file it was built
   // from, named after the file (ui_mp/main.menu, say). The stock zones have
   // hundreds of these, the in-game script menus among them, which we don't
-  // want in the UI on the main menu. So we only take the .txt lists of the
-  // zones whose name starts with iw4x_, and skip IW4's names.
+  // want in the UI on the main menu. So we only take the .txt lists of our
+  // zones (see FastFiles::IsOurZone()), and skip IW4's names.
   //
   // Note also that our menus replace the ones of the same name instead of
   // going after them, the way UI_AddMenuList() would add them. The open
@@ -838,7 +838,7 @@ namespace Components
 
       const int zone = zoneOf(Game::ASSET_TYPE_MENULIST, list->name);
 
-      if (zone < 0 || !std::string_view(Game::g_zones[zone].name).starts_with("iw4x_"))
+      if (zone < 0 || !FastFiles::IsOurZone(Game::g_zones[zone].name))
       {
         continue;
       }
@@ -879,7 +879,7 @@ namespace Components
 
     std::erase_if(zones, [](const std::string& zone)
     {
-      return zone != "mod" && !zone.starts_with("iw4x_");
+      return zone != "mod" && !FastFiles::IsOurZone(zone);
     });
 
     return zones;

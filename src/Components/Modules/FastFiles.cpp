@@ -19,6 +19,16 @@ namespace Components
 
   std::vector<std::string> FastFiles::ZonePaths;
 
+  bool FastFiles::IsOurZone(std::string_view zone)
+  {
+    return zone.starts_with("iw4/");
+  }
+
+  std::string FastFiles::LocalizedZone()
+  {
+    return std::format("iw4/{}/localized_ui_mp", Game::Win_GetLanguage());
+  }
+
   Dvar::Var FastFiles::g_loadingInitialZones;
 
   bool FastFiles::StreamRead = false;
@@ -36,9 +46,9 @@ namespace Components
     std::vector<Game::XZoneInfo> data;
     Utils::Merge(&data, zoneInfo, zoneCount);
 
-    if (FastFiles::Exists("iw4x_patch_mp"))
+    if (FastFiles::Exists("iw4/patch_mp"))
     {
-      data.push_back({ "iw4x_patch_mp", 1, 0 });
+      data.push_back({ "iw4/patch_mp", 1, 0 });
     }
 
     // Mods are usually built for x86, so convert the mod's zone before IW4
@@ -103,9 +113,9 @@ namespace Components
     std::vector<Game::XZoneInfo> data;
     Utils::Merge(&data, zoneInfo, zoneCount);
 
-    if (FastFiles::Exists("iw4x_code_post_gfx_mp"))
+    if (FastFiles::Exists("iw4/code_post_gfx_mp"))
     {
-      data.push_back({ "iw4x_code_post_gfx_mp", zoneInfo->allocFlags, zoneInfo->freeFlags });
+      data.push_back({ "iw4/code_post_gfx_mp", zoneInfo->allocFlags, zoneInfo->freeFlags });
     }
 
     Game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync);
@@ -120,27 +130,11 @@ namespace Components
     // Load our localized zone after the zones that IW4 asked for, so that
     // its strings (and menus) replace the stock ones.
     //
-    // Note that every language has a zone by this name, each in a directory
-    // named after the language, the same way as IW4's localized zones. The
-    // copy that we load is up to GetZoneLocation(), which looks in the
-    // current language's directory. Older IW4x had a zone per language
-    // (iw4x_localized_english, say), and the rawfiles still ship those, so
-    // until the assets are released we fall back to them.
-    //
-    const std::string language_zone(
-      std::format("iw4x_localized_{}", Game::Win_GetLanguage()));
+    const std::string zone (FastFiles::LocalizedZone());
 
-    if (FastFiles::Exists("iw4x_localized_ui_mp"))
+    if (FastFiles::Exists(zone))
     {
-      data.push_back({ "iw4x_localized_ui_mp", 4, 0 });
-    }
-    else if (FastFiles::Exists(language_zone))
-    {
-      data.push_back({ language_zone.c_str(), 4, 0 });
-    }
-    else if (FastFiles::Exists("iw4x_localized_english"))
-    {
-      data.push_back({ "iw4x_localized_english", 4, 0 });
+      data.push_back({ zone.c_str(), 4, 0 });
     }
 
     Game::DB_LoadXAssets(data.data(), static_cast<unsigned int>(data.size()), sync);
@@ -731,6 +725,7 @@ namespace Components
     FastFiles::AddZonePath(ZoneConvert::SearchPath("patch"));
     FastFiles::AddZonePath(ZoneConvert::SearchPath("dlc"));
     FastFiles::AddZonePath(ZoneDirectory("dlc"));
+    FastFiles::AddZonePath("zone\\");
 
     if (!Dedicated::IsEnabled())
     {

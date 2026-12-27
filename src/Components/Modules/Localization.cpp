@@ -737,7 +737,7 @@ namespace Components
     UseLocalization = Dvar::Register<bool>("ui_localize", true, Game::DVAR_NONE, "Use localization strings");
 
     // Keep the strings that localized_code_post_gfx_mp brings out of the
-    // database when we have iw4x_localized_ui_mp, which brings the same
+    // database when we have our localized zone, which brings the same
     // strings (with ours added) and loads later in the same batch.
     //
     // If ours replaced them instead (see AssetHandler::ShouldOverrideAsset()),
@@ -754,7 +754,7 @@ namespace Components
     {
       if (type == Game::ASSET_TYPE_LOCALIZE_ENTRY              &&
           FastFiles::Current() == "localized_code_post_gfx_mp" &&
-          FastFiles::Exists("iw4x_localized_ui_mp"))
+          FastFiles::Exists(FastFiles::LocalizedZone()))
       {
         *restrict = true;
       }

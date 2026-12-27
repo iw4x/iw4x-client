@@ -11,6 +11,8 @@ namespace Components
     static std::string Current();
     static bool Ready();
     static bool Exists(const std::string& file);
+    static bool IsOurZone(std::string_view zone);
+    static std::string LocalizedZone();
 
     // The index of the zone of the mod's fastfile, or -1 when it's not
     // loaded.
