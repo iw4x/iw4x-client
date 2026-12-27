@@ -1,5 +1,6 @@
 #include "Record.hpp"
 #include "ScriptRecord.hpp"
+#include "SoundRecord.hpp"
 #include "WeaponRecord.hpp"
 #include "WorldRecord.hpp"
 
@@ -132,6 +133,31 @@ namespace Components::IW3
     r.resize (std::strlen (r.c_str ()));
 
     return r;
+  }
+
+  std::optional<std::string> SoundRecord::
+  Parse (std::string_view text, SoundRecord& record)
+  {
+    std::vector<RecordLine> lines;
+
+    if (auto e = ReadRecord (text, header, {"playback"}, lines))
+      return e;
+
+    SoundRecord r;
+
+    for (const RecordLine& l: lines)
+    {
+      if (l.Names ("playback", "iw3_pitch"))
+      {
+        if (auto e = l.Set (r.pitch))
+          return e;
+      }
+      else
+        r.unsupported_playback.emplace_back (l.text);
+    }
+
+    record = std::move (r);
+    return std::nullopt;
   }
 
   std::optional<std::string> ScriptRecord::
