@@ -11,6 +11,8 @@ namespace Components::IW3
 
     bool character_sets = false;
     bool destructibles = false;
+    bool oldschool_pickups = false;
+    bool global_effects = false;
 
     std::vector<std::string> unsupported_gameplay;
     std::vector<std::string> unsupported_renderer;

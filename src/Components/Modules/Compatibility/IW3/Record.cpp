@@ -146,9 +146,11 @@ namespace Components::IW3
 
     for (const RecordLine& l: lines)
     {
-      bool* flag (l.Names ("gameplay", "iw3_character_sets") ? &r.character_sets :
-                  l.Names ("gameplay", "iw3_destructibles")  ? &r.destructibles  :
-                                                               nullptr);
+      bool* flag (l.Names ("gameplay", "iw3_character_sets")    ? &r.character_sets    :
+                  l.Names ("gameplay", "iw3_destructibles")     ? &r.destructibles     :
+                  l.Names ("gameplay", "iw3_oldschool_pickups") ? &r.oldschool_pickups :
+                  l.Names ("gameplay", "iw3_global_effects")    ? &r.global_effects    :
+                                                                  nullptr);
 
       if (flag == nullptr)
         keep_unsupported (l, r.unsupported_gameplay, r.unsupported_renderer);

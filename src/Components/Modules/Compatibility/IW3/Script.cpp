@@ -70,6 +70,12 @@ namespace Components::IW3
       if (r.destructibles)
         Logger::Print ("Map {} runs its destructibles with IW4x's IW3 destructibles service\n", map);
 
+      if (r.oldschool_pickups)
+        Logger::Print ("Map {} deletes its IW3 old-school pickups with IW4x's service\n", map);
+
+      if (r.global_effects)
+        Logger::Print ("Map {} places its global effects with IW4x's IW3 global effects service\n", map);
+
       return std::nullopt;
     }
 
