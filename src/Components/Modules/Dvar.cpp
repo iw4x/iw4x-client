@@ -332,6 +332,11 @@ namespace Components
     return Game::Dvar_RegisterEnum(dvarName, valueList, defaultIndex, flags | Game::DVAR_ARCHIVE, description);
   }
 
+  const Game::dvar_t* Dvar::Dvar_RegisterAngleSpeedKey(const char* dvarName, float value, float min, float max, std::uint16_t flags, const char* description)
+  {
+    return Game::Dvar_RegisterFloat(dvarName, value, min, max, flags | Game::DVAR_ARCHIVE, description);
+  }
+
   const Game::dvar_t* Dvar::Dvar_RegisterMaxFps(const char* dvarName, int value, int min, int /*max*/, std::uint16_t flags, const char* description)
   {
     // Register com_maxfps with the maximum of 1000 that x86 gives it. The x64
@@ -559,6 +564,8 @@ namespace Components
     // registration instead.
     //
     Utils::Hook(0x1400D77C3, Dvar_RegisterDrawFps, HOOK_CALL).install()->quick();
+
+    Utils::Hook(0x1400FB284, Dvar_RegisterAngleSpeedKey, HOOK_CALL).install()->quick();
 
     // un-cheat camera_thirdPersonCrosshairOffset and add archive flags
     Utils::Hook::Xor<std::uint8_t>(0x14008B3E1, Game::DVAR_CHEAT | Game::DVAR_ARCHIVE);
