@@ -8,846 +8,731 @@ namespace Components::IW3
 
   inline constexpr std::string_view destructible_script[] =
   {
-    R"gsc(#include common_scripts\utility;
-
-init( types )
+    R"gsc(init( types )
 {
-	if ( getdvar( "debug_destructibles" ) == "" )
-		setdvar( "debug_destructibles", "0" );
+	if ( getDvar( "debug_destructibles" ) == "" )
+		setDvar( "debug_destructibles", "0" );
 
-	if ( getdvar( "destructibles_enable_physics" ) == "" )
-		setdvar( "destructibles_enable_physics", "1" );
+	if ( getDvar( "destructibles_enable_physics" ) == "" )
+		setDvar( "destructibles_enable_physics", "1" );
 
 	level.iw3_destructible_types = types;
-	level.iw3_destructible_type = [];
-	level.iw3_destructible_spawned_limit = 25;
-	level.iw3_destructible_spawned = [];
+	level.iw3_destructible_catalog = [];
+	level.iw3_destructible_lookup = [];
+	level.iw3_destructible_debris = [];
+	level.iw3_destructible_debris_limit = 25;
 
-	array_thread( getentarray( "destructible", "targetname" ), ::setup );
-	array_levelthread( getentarray( "delete_on_load", "targetname" ), ::delete_ent );
+	entities = getEntArray( "destructible", "targetname" );
+	for ( i = 0; i < entities.size; i++ )
+		entities[ i ] thread iw3d_prepare();
+
+	doomed = getEntArray( "delete_on_load", "targetname" );
+	for ( i = 0; i < doomed.size; i++ )
+		doomed[ i ] delete();
 }
 
 destructible_create( type, health, validAttackers, validDamageZone, validDamageCause )
 {
-	index = level.iw3_destructible_type.size;
-	level.iw3_destructible_type[ index ] = spawnstruct();
-	level.iw3_destructible_type[ index ].v[ "type" ] = type;
-	level.iw3_destructible_type[ index ].parts = [];
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ] = spawnstruct();
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ].v[ "modelName" ] = self.model;
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ].v[ "health" ] = health;
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ].v[ "validAttackers" ] = validAttackers;
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ].v[ "validDamageZone" ] = validDamageZone;
-	level.iw3_destructible_type[ index ].parts[ 0 ][ 0 ].v[ "validDamageCause" ] = validDamageCause;
+	kind = spawnStruct();
+	kind.parts = [];
+	level.iw3_destructible_current = kind;
+
+	stage = iw3d_stage( self.model, undefined, health, undefined, validDamageZone, validDamageCause );
+	stage.attackers = validAttackers;
+	iw3d_add_part( stage, undefined, undefined );
 }
 
 destructible_part( tagName, modelName, health, noDraw, validDamageZone, validDamageCause, alsoDamageParent, physicsOnExplosion )
 {
-	index = level.iw3_destructible_type.size - 1;
-	info( level.iw3_destructible_type[ index ].parts.size, 0, tagName, modelName, health, noDraw, validDamageZone, validDamageCause, alsoDamageParent, physicsOnExplosion );
+	stage = iw3d_stage( iw3d_lower( modelName ), tagName, health, noDraw, validDamageZone, validDamageCause );
+	iw3d_add_part( stage, alsoDamageParent, physicsOnExplosion );
 }
 
 destructible_state( tagName, modelName, health, noDraw, validDamageZone, validDamageCause )
 {
-	index = level.iw3_destructible_type.size - 1;
-	partIndex = level.iw3_destructible_type[ index ].parts.size - 1;
-	info( partIndex, level.iw3_destructible_type[ index ].parts[ partIndex ].size, tagName, modelName, health, noDraw, validDamageZone, validDamageCause );
-}
-
-last_state()
-{
-	index = level.iw3_destructible_type.size - 1;
-	partIndex = level.iw3_destructible_type[ index ].parts.size - 1;
-	stateIndex = level.iw3_destructible_type[ index ].parts[ partIndex ].size - 1;
-	return level.iw3_destructible_type[ index ].parts[ partIndex ][ stateIndex ];
+	part = iw3d_last_part();
+	part.stages[ part.stages.size ] = iw3d_stage( iw3d_lower( modelName ), tagName, health, noDraw, validDamageZone, validDamageCause );
 }
 
 destructible_fx( tagName, fxName, useTagAngles )
 {
-	if ( !isdefined( useTagAngles ) )
-		useTagAngles = true;
-
-	state = last_state();
-	state.v[ "fx_filename" ] = fxName;
-	state.v[ "fx_tag" ] = tagName;
-	state.v[ "fx_useTagAngles" ] = useTagAngles;
+	stage = iw3d_last_stage();
+	stage.fx_name = fxName;
+	stage.fx_tag = tagName;
+	stage.fx_oriented = !isDefined( useTagAngles ) || useTagAngles;
 }
 
 destructible_loopfx( tagName, fxName, loopRate )
 {
-	state = last_state();
-	state.v[ "loopfx_filename" ] = fxName;
-	state.v[ "loopfx_tag" ] = tagName;
-	state.v[ "loopfx_rate" ] = loopRate;
+	stage = iw3d_last_stage();
+	stage.loop_name = fxName;
+	stage.loop_tag = tagName;
+	stage.loop_rate = loopRate;
 }
 
 destructible_healthdrain( amount, interval )
 {
-	state = last_state();
-	state.v[ "healthdrain_amount" ] = amount;
-	state.v[ "healthdrain_interval" ] = interval;
+	stage = iw3d_last_stage();
+	stage.drain_amount = amount;
+	stage.drain_interval = interval;
 }
 
 destructible_sound( soundAlias, soundCause )
 {
-	state = last_state();
-	if ( !isdefined( state.v[ "sound" ] ) )
+	stage = iw3d_last_stage();
+	if ( !isDefined( stage.sounds ) )
 	{
-		state.v[ "sound" ] = [];
-		state.v[ "soundCause" ] = [];
+		stage.sounds = [];
+		stage.sound_causes = [];
 	}
 
-	index = state.v[ "sound" ].size;
-	state.v[ "sound" ][ index ] = soundAlias;
-	state.v[ "soundCause" ][ index ] = soundCause;
+	n = stage.sounds.size;
+	stage.sounds[ n ] = soundAlias;
+	stage.sound_causes[ n ] = soundCause;
 }
 
 destructible_loopsound( soundAlias, loopsoundCause )
 {
-	state = last_state();
-	if ( !isdefined( state.v[ "loopsound" ] ) )
+	stage = iw3d_last_stage();
+	if ( !isDefined( stage.loop_sounds ) )
 	{
-		state.v[ "loopsound" ] = [];
-		state.v[ "loopsoundCause" ] = [];
+		stage.loop_sounds = [];
+		stage.loop_sound_causes = [];
 	}
 
-	index = state.v[ "loopsound" ].size;
-	state.v[ "loopsound" ][ index ] = soundAlias;
-	state.v[ "loopsoundCause" ][ index ] = loopsoundCause;
+	n = stage.loop_sounds.size;
+	stage.loop_sounds[ n ] = soundAlias;
+	stage.loop_sound_causes[ n ] = loopsoundCause;
 }
 
 destructible_anim( animName, animTree, animType )
 {
-	state = last_state();
-	state.v[ "anim" ] = animName;
-	state.v[ "animTree" ] = animTree;
-	state.v[ "animType" ] = animType;
+	stage = iw3d_last_stage();
+	stage.hop = true;
 }
 
 destructible_physics()
 {
-	state = last_state();
-	state.v[ "physics" ] = true;
+	stage = iw3d_last_stage();
+	stage.physics = true;
 }
 
 destructible_explode( force_min, force_max, range, mindamage, maxdamage )
 {
-	state = last_state();
-	state.v[ "explode_force_min" ] = force_min;
-	state.v[ "explode_force_max" ] = force_max;
-	state.v[ "explode_range" ] = range;
-	state.v[ "explode_mindamage" ] = mindamage;
-	state.v[ "explode_maxdamage" ] = maxdamage;
-}
-
-info( partIndex, stateIndex, tagName, modelName, health, noDraw, validDamageZone, validDamageCause, alsoDamageParent, physicsOnExplosion )
-{
-	if ( isdefined( modelName ) )
-		modelName = tolower( modelName );
-
-	index = level.iw3_destructible_type.size - 1;
-	state = spawnstruct();
-	level.iw3_destructible_type[ index ].parts[ partIndex ][ stateIndex ] = state;
-	state.v[ "modelName" ] = modelName;
-	state.v[ "tagName" ] = tagName;
-	state.v[ "health" ] = health;
-	state.v[ "noDraw" ] = noDraw;
-	state.v[ "validDamageZone" ] = validDamageZone;
-	state.v[ "validDamageCause" ] = validDamageCause;
-	state.v[ "alsoDamageParent" ] = alsoDamageParent;
-	state.v[ "physicsOnExplosion" ] = physicsOnExplosion;
-}
-
-info_index( type )
-{
-	for ( i = 0; i < level.iw3_destructible_type.size; i++ )
-	{
-		if ( type == level.iw3_destructible_type[ i ].v[ "type" ] )
-			return i;
-	}
-
-	return -1;
-}
-
-type_index( type )
-{
-	index = info_index( type );
-	if ( index >= 0 )
-		return index;
-
-	self [[ level.iw3_destructible_types ]]( type );
-	return info_index( type );
-}
-
-precache()
-{
-	parts = level.iw3_destructible_type[ self.destuctableInfo ].parts;
-	for ( i = 0; i < parts.size; i++ )
-	{
-		for ( j = 0; j < parts[ i ].size; j++ )
-		{
-			state = parts[ i ][ j ];
-			if ( isdefined( state.v[ "modelName" ] ) )
-				precachemodel( state.v[ "modelName" ] );
-
-			if ( isdefined( state.v[ "fx_filename" ] ) )
-				state.v[ "fx" ] = loadfx( state.v[ "fx_filename" ] );
-
-			if ( isdefined( state.v[ "loopfx_filename" ] ) )
-				state.v[ "loopfx" ] = loadfx( state.v[ "loopfx_filename" ] );
-		}
-	}
-}
-
-setup()
-{
-	self.destuctableInfo = type_index( self.destructible_type );
-	if ( self.destuctableInfo < 0 )
+	if ( !isDefined( force_min ) )
 		return;
 
-	precache();
+	blast = spawnStruct();
+	blast.force_min = force_min;
+	blast.force_max = force_max;
+	blast.range = range;
+	blast.min = mindamage;
+	blast.max = maxdamage;
 
-	parts = level.iw3_destructible_type[ self.destuctableInfo ].parts;
-	self.destructible_parts = [];
-	for ( i = 0; i < parts.size; i++ )
+	stage = iw3d_last_stage();
+	stage.blast = blast;
+}
+
+iw3d_lower( text )
+{
+	if ( !isDefined( text ) )
+		return undefined;
+
+	return toLower( text );
+}
+
+iw3d_stage( model, tag, health, hidden, zone, cause )
+{
+	stage = spawnStruct();
+	stage.model = model;
+	stage.tag = tag;
+	stage.health = health;
+	stage.hidden = hidden;
+	stage.zone = zone;
+	stage.cause = cause;
+	return stage;
+}
+
+iw3d_add_part( first, parentRatio, debrisScale )
+{
+	part = spawnStruct();
+	part.stages = [];
+	part.stages[ 0 ] = first;
+	part.parent_ratio = parentRatio;
+	part.debris_scale = debrisScale;
+
+	kind = level.iw3_destructible_current;
+	kind.parts[ kind.parts.size ] = part;
+}
+
+iw3d_last_part()
+{
+	kind = level.iw3_destructible_current;
+	return kind.parts[ kind.parts.size - 1 ];
+}
+
+iw3d_last_stage()
+{
+	part = iw3d_last_part();
+	return part.stages[ part.stages.size - 1 ];
+}
+
+iw3d_kind_of( name )
+{
+	if ( isDefined( level.iw3_destructible_lookup[ name ] ) )
+		return level.iw3_destructible_catalog[ level.iw3_destructible_lookup[ name ] ];
+
+	level.iw3_destructible_current = undefined;
+	self [[ level.iw3_destructible_types ]]( name );
+	kind = level.iw3_destructible_current;
+	level.iw3_destructible_current = undefined;
+
+	if ( !isDefined( kind ) )
+		return undefined;
+
+	level.iw3_destructible_lookup[ name ] = level.iw3_destructible_catalog.size;
+	level.iw3_destructible_catalog[ level.iw3_destructible_catalog.size ] = kind;
+
+	for ( p = 0; p < kind.parts.size; p++ )
 	{
-		self.destructible_parts[ i ] = spawnstruct();
-		self.destructible_parts[ i ].v[ "currentState" ] = 0;
+		stages = kind.parts[ p ].stages;
+		for ( s = 0; s < stages.size; s++ )
+		{
+			if ( isDefined( stages[ s ].model ) )
+				precacheModel( stages[ s ].model );
 
-		if ( isdefined( parts[ i ][ 0 ].v[ "health" ] ) )
-			self.destructible_parts[ i ].v[ "health" ] = parts[ i ][ 0 ].v[ "health" ];
+			if ( isDefined( stages[ s ].fx_name ) )
+				stages[ s ].fx = loadFx( stages[ s ].fx_name );
 
-		if ( i == 0 )
+			if ( isDefined( stages[ s ].loop_name ) )
+				stages[ s ].loop = loadFx( stages[ s ].loop_name );
+		}
+	}
+
+	return kind;
+}
+
+iw3d_prepare()
+{
+	if ( !isDefined( self.destructible_type ) )
+		return;
+
+	kind = iw3d_kind_of( self.destructible_type );
+	if ( !isDefined( kind ) )
+		return;
+
+	self.iw3d_kind = kind;
+	self.iw3d_health = [];
+	self.iw3d_stage = [];
+	self.iw3d_loops = [];
+
+	for ( p = 0; p < kind.parts.size; p++ )
+	{
+		stages = kind.parts[ p ].stages;
+		self.iw3d_stage[ p ] = 0;
+		self.iw3d_health[ p ] = stages[ 0 ].health;
+
+		if ( p == 0 )
 			continue;
 
-		tagName = parts[ i ][ 0 ].v[ "tagName" ];
-		for ( stateIndex = 1; isdefined( parts[ i ][ stateIndex ] ); stateIndex++ )
+		first = stages[ 0 ].tag;
+		for ( s = 1; s < stages.size; s++ )
 		{
-			stateTagName = parts[ i ][ stateIndex ].v[ "tagName" ];
-			if ( isdefined( stateTagName ) && stateTagName != tagName )
-				self hidepart( stateTagName );
+			tag = stages[ s ].tag;
+			if ( isDefined( tag ) && ( !isDefined( first ) || tag != first ) )
+				self hidePart( tag );
 		}
 	}
 
 	if ( self.classname != "script_vehicle" )
-		self setcandamage( true );
+		self setCanDamage( true );
 
-	self thread think();
+	self thread iw3d_listen();
 }
 
-think()
+iw3d_listen()
 {
 	self endon( "stop_taking_damage" );
 
 	for ( ;; )
 	{
-		self waittill( "damage", damage, attacker, direction_vec, point, type, modelName, tagName, partName, dflags );
+		self waittill( "damage", amount, attacker, direction, point, mod, modelName, tagName, partName );
 
-		if ( !isdefined( damage ) )
+		if ( !isDefined( amount ) || amount <= 0 )
 			continue;
 
-		if ( damage <= 0 )
-			continue;
+		if ( isDefined( attacker ) && isPlayer( attacker ) )
+			self.iw3d_owner = attacker;
 
-		if ( isdefined( attacker ) && isplayer( attacker ) )
-			self.damageOwner = attacker;
+		cause = iw3d_cause( mod );
 
-		type = damage_type( type );
+		if ( getDvar( "debug_destructibles" ) == "1" )
+			iw3d_trace( amount, point, modelName, tagName );
 
-		if ( getdvar( "debug_destructibles" ) == "1" )
-		{
-			print3d( point, ".", ( 1, 1, 1 ), 1.0, 0.5, 100 );
-			iprintln( "damage amount: " + damage );
-			iprintln( "hit model: " + modelName );
-			if ( isdefined( tagName ) )
-				iprintln( "hit model tag: " + tagName );
-			else
-				iprintln( "hit model tag: " );
-		}
-
-		if ( modelName == "" )
+		if ( !isDefined( modelName ) || modelName == "" )
 			modelName = self.model;
 
-		if ( isdefined( tagName ) && tagName == "" )
+		if ( isDefined( tagName ) && tagName == "" )
 		{
-			if ( isdefined( partName ) && partName != "" && partName != "tag_body" )
+			if ( isDefined( partName ) && partName != "" && partName != "tag_body" )
 				tagName = partName;
 			else
 				tagName = undefined;
 		}
 
-		if ( type == "splash" )
+		if ( cause == "splash" )
 		{
-			if ( getdvar( "debug_destructibles" ) == "1" )
-				iprintln( "type = splash" );
-
-			damage *= 2.75;
-			self splash_damage( int( damage ), point, direction_vec, attacker, type );
+			self iw3d_spread( int( amount * 2.75 ), point, direction, attacker, cause );
 			continue;
 		}
 
-		self thread update_part( int( damage ), modelName, tagName, point, direction_vec, attacker, type );
+		self thread iw3d_hurt( int( amount ), modelName, tagName, point, direction, attacker, cause );
 	}
 }
 
-)gsc",
-    R"gsc(update_part( damage, modelName, tagName, point, direction_vec, attacker, damageType )
+iw3d_cause( mod )
 {
-	if ( !isdefined( self.destructible_parts ) )
-		return;
-
-	if ( self.destructible_parts.size == 0 )
-		return;
-
-	parts = level.iw3_destructible_type[ self.destuctableInfo ].parts;
-	partIndex = -1;
-	stateIndex = -1;
-	if ( tolower( modelName ) == tolower( self.model ) && !isdefined( tagName ) )
-	{
-		modelName = self.model;
-		tagName = undefined;
-		partIndex = 0;
-		stateIndex = 0;
-	}
-
-	for ( i = 0; i < parts.size; i++ )
-	{
-		stateIndex = self.destructible_parts[ i ].v[ "currentState" ];
-
-		if ( parts[ i ].size <= stateIndex )
-			continue;
-
-		if ( !isdefined( tagName ) )
-			continue;
-
-		if ( !isdefined( parts[ i ][ stateIndex ].v[ "modelName" ] ) )
-			continue;
-
-		if ( isdefined( parts[ i ][ stateIndex ].v[ "tagName" ] ) && parts[ i ][ stateIndex ].v[ "tagName" ] == tagName )
-		{
-			partIndex = i;
-			break;
-		}
-	}
-
-	if ( partIndex < 0 )
-		return;
-
-	updateHealthValue = false;
-	for ( ;; )
-	{
-		stateIndex = self.destructible_parts[ partIndex ].v[ "currentState" ];
-
-		if ( !isdefined( parts[ partIndex ][ stateIndex ] ) )
-			break;
-
-		if ( isdefined( parts[ partIndex ][ 0 ].v[ "alsoDamageParent" ] ) )
-		{
-			if ( damage_type( damageType ) != "splash" )
-			{
-				ratio = parts[ partIndex ][ 0 ].v[ "alsoDamageParent" ];
-				parentDamage = int( damage * ratio );
-				self thread notify_damage_after_frame( parentDamage, attacker, direction_vec, point, damageType, "", "" );
-			}
-		}
-
-		if ( !isdefined( parts[ partIndex ][ stateIndex ].v[ "health" ] ) )
-			break;
-
-		if ( !isdefined( self.destructible_parts[ partIndex ].v[ "health" ] ) )
-			break;
-
-		if ( updateHealthValue )
-			self.destructible_parts[ partIndex ].v[ "health" ] = parts[ partIndex ][ stateIndex ].v[ "health" ];
-		updateHealthValue = false;
-
-		if ( getdvar( "debug_destructibles" ) == "1" )
-		{
-			iprintln( "stateindex: " + stateIndex );
-			iprintln( "damage: " + damage );
-			iprintln( "health (before): " + self.destructible_parts[ partIndex ].v[ "health" ] );
-		}
-
-		if ( self attacker_valid( partIndex, stateIndex, attacker ) )
-		{
-			if ( self damage_cause_valid( partIndex, stateIndex, damageType ) )
-			{
-				if ( damageType == "melee" || damageType == "impact" )
-					damage = 100000;
-
-				self.destructible_parts[ partIndex ].v[ "health" ] -= damage;
-			}
-		}
-
-		if ( getdvar( "debug_destructibles" ) == "1" )
-			iprintln( "health (after): " + self.destructible_parts[ partIndex ].v[ "health" ] );
-
-		if ( self.destructible_parts[ partIndex ].v[ "health" ] > 0 )
-			return;
-
-		damage = int( abs( self.destructible_parts[ partIndex ].v[ "health" ] ) );
-		if ( damage < 0 )
-			return;
-
-		self.destructible_parts[ partIndex ].v[ "currentState" ]++;
-		stateIndex = self.destructible_parts[ partIndex ].v[ "currentState" ];
-		actionStateIndex = stateIndex - 1;
-
-		if ( !isdefined( parts[ partIndex ][ actionStateIndex ] ) )
-			return;
-
-		action = parts[ partIndex ][ actionStateIndex ];
-
-		if ( isdefined( action.v[ "explode_force_min" ] ) )
-			self.exploding = true;
-
-		if ( isdefined( self.loopingSoundStopNotifies ) && isdefined( self.loopingSoundStopNotifies[ "" + partIndex ] ) )
-		{
-			for ( i = 0; i < self.loopingSoundStopNotifies[ "" + partIndex ].size; i++ )
-				self notify( self.loopingSoundStopNotifies[ "" + partIndex ][ i ] );
-
-			self.loopingSoundStopNotifies[ "" + partIndex ] = undefined;
-		}
-
-		if ( isdefined( parts[ partIndex ][ stateIndex ] ) )
-		{
-			if ( partIndex == 0 )
-			{
-				self setmodel( parts[ partIndex ][ stateIndex ].v[ "modelName" ] );
-			}
-			else
-			{
-				self hidepart( tagName );
-				modelName = parts[ partIndex ][ stateIndex ].v[ "modelName" ];
-				tagName = parts[ partIndex ][ stateIndex ].v[ "tagName" ];
-
-				if ( isdefined( modelName ) && isdefined( tagName ) )
-					self showpart( tagName );
-			}
-		}
-
-		if ( isdefined( action.v[ "fx" ] ) )
-		{
-			fx = action.v[ "fx" ];
-			fx_tag = action.v[ "fx_tag" ];
-			self notify( "FX_State_Change" + partIndex );
-			if ( action.v[ "fx_useTagAngles" ] )
-			{
-				playfxontag( fx, self, fx_tag );
-			}
-			else
-			{
-				fxOrigin = self gettagorigin( fx_tag );
-				forward = ( fxOrigin + ( 0, 0, 100 ) ) - fxOrigin;
-				playfx( fx, fxOrigin, forward );
-			}
-		}
-
-		if ( isdefined( action.v[ "loopfx" ] ) )
-		{
-			self notify( "FX_State_Change" + partIndex );
-			self thread loopfx_on_tag( action.v[ "loopfx" ], action.v[ "loopfx_tag" ], action.v[ "loopfx_rate" ], partIndex );
-		}
-
-		if ( !isdefined( self.exploded ) && isdefined( action.v[ "anim" ] ) )
-		{
-			if ( !isdefined( self.animsApplied ) )
-				self.animsApplied = [];
-			self.animsApplied[ self.animsApplied.size ] = action.v[ "anim" ];
-
-			if ( action.v[ "animType" ] != "setanim" && action.v[ "animType" ] != "setanimknob" )
-				assertmsg( "Tried to play an animation on a destructible with an invalid animType: " + action.v[ "animType" ] );
-
-			if ( partIndex == 0 )
-				self thread explode_anim();
-		}
-
-		if ( !isdefined( self.exploded ) && isdefined( action.v[ "sound" ] ) )
-		{
-			for ( i = 0; i < action.v[ "sound" ].size; i++ )
-			{
-				if ( self sound_cause_valid( "soundCause", partIndex, actionStateIndex, i, damageType ) )
-					self thread play_sound_on_tag( action.v[ "sound" ][ i ], action.v[ "tagName" ] );
-			}
-		}
-
-		if ( isdefined( action.v[ "loopsound" ] ) )
-		{
-			for ( i = 0; i < action.v[ "loopsound" ].size; i++ )
-			{
-				if ( self sound_cause_valid( "loopsoundCause", partIndex, actionStateIndex, i, damageType ) )
-				{
-					loopsoundAlias = action.v[ "loopsound" ][ i ];
-					self thread play_loop_sound( loopsoundAlias, action.v[ "tagName" ] );
-
-					if ( !isdefined( self.loopingSoundStopNotifies ) )
-						self.loopingSoundStopNotifies = [];
-					if ( !isdefined( self.loopingSoundStopNotifies[ "" + partIndex ] ) )
-						self.loopingSoundStopNotifies[ "" + partIndex ] = [];
-					size = self.loopingSoundStopNotifies[ "" + partIndex ].size;
-					self.loopingSoundStopNotifies[ "" + partIndex ][ size ] = "stop sound" + loopsoundAlias;
-				}
-			}
-		}
-
-		if ( isdefined( action.v[ "healthdrain_amount" ] ) )
-		{
-			self notify( "Health_Drain_State_Change" + partIndex );
-			if ( action.v[ "healthdrain_amount" ] > 0 )
-				self thread health_drain( action.v[ "healthdrain_amount" ], action.v[ "healthdrain_interval" ], partIndex, action.v[ "modelName" ], action.v[ "tagName" ] );
-		}
-
-		if ( isdefined( action.v[ "explode_force_min" ] ) )
-			self thread explode( partIndex, action.v[ "explode_force_min" ], action.v[ "explode_force_max" ], action.v[ "explode_range" ], action.v[ "explode_mindamage" ], action.v[ "explode_maxdamage" ] );
-
-		if ( isdefined( action.v[ "physics" ] ) )
-		{
-			initial_velocity = point;
-			if ( isdefined( attacker ) )
-			{
-				initial_velocity = vectornormalize( point - attacker.origin );
-				initial_velocity = ( initial_velocity[ 0 ] * 200, initial_velocity[ 1 ] * 200, initial_velocity[ 2 ] * 200 );
-			}
-			self thread physics_launch( partIndex, actionStateIndex, point, initial_velocity );
-			return;
-		}
-
-		updateHealthValue = true;
-	}
-}
-
-splash_damage( damage, point, direction_vec, attacker, damageType )
-{
-	if ( damage <= 0 )
-		return;
-
-	if ( isdefined( self.exploded ) )
-		return;
-
-	parts = level.iw3_destructible_type[ self.destuctableInfo ].parts;
-	damagedParts = [];
-	closestPartDist = undefined;
-	for ( i = 0; i < parts.size; i++ )
-	{
-		for ( j = 0; j < parts[ i ].size; j++ )
-		{
-			if ( !isdefined( parts[ i ][ j ].v[ "modelName" ] ) )
-				continue;
-
-			if ( i == 0 )
-			{
-				d = distance( point, self.origin );
-				tagName = undefined;
-			}
-			else
-			{
-				tagName = parts[ i ][ j ].v[ "tagName" ];
-				d = distance( point, self gettagorigin( tagName ) );
-			}
-
-			if ( !isdefined( closestPartDist ) || d < closestPartDist )
-				closestPartDist = d;
-
-			index = damagedParts.size;
-			damagedParts[ index ] = spawnstruct();
-			damagedParts[ index ].v[ "modelName" ] = parts[ i ][ j ].v[ "modelName" ];
-			damagedParts[ index ].v[ "tagName" ] = tagName;
-			damagedParts[ index ].v[ "distance" ] = d;
-		}
-	}
-
-	if ( !isdefined( closestPartDist ) )
-		return;
-
-	if ( closestPartDist < 0 )
-		return;
-
-	if ( damagedParts.size <= 0 )
-		return;
-
-	for ( i = 0; i < damagedParts.size; i++ )
-	{
-		distanceMod = damagedParts[ i ].v[ "distance" ] * 1.4;
-		damageAmount = damage - ( distanceMod - closestPartDist );
-
-		if ( damageAmount <= 0 )
-			continue;
-
-		if ( isdefined( self.exploded ) )
-			continue;
-
-		if ( getdvar( "debug_destructibles" ) == "1" && isdefined( damagedParts[ i ].v[ "tagName" ] ) )
-			print3d( self gettagorigin( damagedParts[ i ].v[ "tagName" ] ), damageAmount, ( 1, 1, 1 ), 1.0, 0.5, 200 );
-
-		self thread update_part( damageAmount, damagedParts[ i ].v[ "modelName" ], damagedParts[ i ].v[ "tagName" ], point, direction_vec, attacker, damageType );
-	}
-}
-
-sound_cause_valid( soundCauseVar, partIndex, stateIndex, soundIndex, damageType )
-{
-	soundCause = level.iw3_destructible_type[ self.destuctableInfo ].parts[ partIndex ][ stateIndex ].v[ soundCauseVar ][ soundIndex ];
-	if ( !isdefined( soundCause ) )
-		return true;
-
-	if ( soundCause == damageType )
-		return true;
-
-	return false;
-}
-
-attacker_valid( partIndex, stateIndex, attacker )
-{
-	return true;
-}
-
-damage_cause_valid( partIndex, stateIndex, damageType )
-{
-	if ( !isdefined( damageType ) )
-		return true;
-
-	validType = level.iw3_destructible_type[ self.destuctableInfo ].parts[ partIndex ][ stateIndex ].v[ "validDamageCause" ];
-	if ( !isdefined( validType ) )
-		return true;
-
-	if ( validType == "no_melee" && damageType == "melee" || damageType == "impact" )
-		return false;
-
-	return true;
-}
-
-damage_type( type )
-{
-	if ( !isdefined( type ) )
+	if ( !isDefined( mod ) )
 		return "unknown";
 
-	switch ( tolower( type ) )
+	switch ( toLower( mod ) )
 	{
+		case "melee":
 		case "mod_melee":
 		case "mod_crush":
-		case "melee":
 			return "melee";
+
+		case "bullet":
 		case "mod_pistol_bullet":
 		case "mod_rifle_bullet":
-		case "bullet":
 			return "bullet";
+
+		case "splash":
 		case "mod_grenade":
 		case "mod_grenade_splash":
 		case "mod_projectile":
 		case "mod_projectile_splash":
 		case "mod_explosive":
-		case "splash":
 			return "splash";
+
 		case "mod_impact":
 			return "impact";
-		default:
-			return "unknown";
 	}
+
+	return "unknown";
 }
 
-loopfx_on_tag( loopfx, loopfx_tag, loopRate, partIndex )
+iw3d_trace( amount, point, modelName, tagName )
 {
-	self endon( "FX_State_Change" + partIndex );
+	if ( isDefined( point ) )
+		print3d( point, ".", ( 1, 1, 1 ), 1.0, 0.5, 100 );
+
+	iPrintLn( "destructible damage " + amount );
+
+	if ( isDefined( modelName ) )
+		iPrintLn( "destructible model " + modelName );
+
+	if ( isDefined( tagName ) )
+		iPrintLn( "destructible tag " + tagName );
+}
+
+iw3d_accepts( stage, cause )
+{
+	if ( !isDefined( stage.cause ) )
+		return true;
+
+	if ( cause == "impact" )
+		return false;
+
+	return !( stage.cause == "no_melee" && cause == "melee" );
+}
+
+iw3d_find_part( kind, modelName, tagName )
+{
+	if ( !isDefined( tagName ) )
+	{
+		if ( toLower( modelName ) == toLower( self.model ) )
+			return 0;
+
+		return -1;
+	}
+
+	for ( p = 0; p < kind.parts.size; p++ )
+	{
+		stage = kind.parts[ p ].stages[ self.iw3d_stage[ p ] ];
+		if ( !isDefined( stage ) || !isDefined( stage.model ) || !isDefined( stage.tag ) )
+			continue;
+
+		if ( stage.tag == tagName )
+			return p;
+	}
+
+	return -1;
+}
+
+iw3d_hurt( amount, modelName, tagName, point, direction, attacker, cause )
+{
+	kind = self.iw3d_kind;
+	if ( !isDefined( kind ) || kind.parts.size == 0 )
+		return;
+
+	part = self iw3d_find_part( kind, modelName, tagName );
+	if ( part < 0 )
+		return;
+
+	stages = kind.parts[ part ].stages;
+	refill = false;
 
 	for ( ;; )
 	{
-		playfxontag( loopfx, self, loopfx_tag );
-		wait loopRate;
+		index = self.iw3d_stage[ part ];
+		if ( index >= stages.size )
+			return;
+
+		ratio = kind.parts[ part ].parent_ratio;
+		if ( isDefined( ratio ) && cause != "splash" )
+			self thread iw3d_relay( int( amount * ratio ), attacker, direction, point, cause );
+
+		if ( !isDefined( stages[ index ].health ) || !isDefined( self.iw3d_health[ part ] ) )
+			return;
+
+		if ( refill )
+			self.iw3d_health[ part ] = stages[ index ].health;
+
+		if ( iw3d_accepts( stages[ index ], cause ) )
+		{
+			if ( cause == "melee" || cause == "impact" )
+				amount = 100000;
+
+			self.iw3d_health[ part ] -= amount;
+		}
+
+		remaining = self.iw3d_health[ part ];
+		if ( remaining > 0 )
+			return;
+
+		amount = int( 0 - remaining );
+		self.iw3d_stage[ part ] = index + 1;
+		left = stages[ index ];
+		next = stages[ index + 1 ];
+
+		self iw3d_silence( part );
+
+		if ( isDefined( next ) )
+		{
+			if ( part == 0 )
+			{
+				if ( isDefined( next.model ) )
+					self setModel( next.model );
+			}
+			else
+			{
+				if ( isDefined( tagName ) )
+					self hidePart( tagName );
+
+				tagName = next.tag;
+				if ( isDefined( next.model ) && isDefined( next.tag ) )
+					self showPart( next.tag );
+			}
+		}
+
+		if ( isDefined( left.fx ) )
+		{
+			self notify( "iw3d_fx" + part );
+			if ( left.fx_oriented )
+				playFxOnTag( left.fx, self, left.fx_tag );
+			else
+				playFx( left.fx, self getTagOrigin( left.fx_tag ), ( 0, 0, 100 ) );
+		}
+
+		if ( isDefined( left.loop ) )
+		{
+			self notify( "iw3d_fx" + part );
+			self thread iw3d_repeat( left.loop, left.loop_tag, left.loop_rate, part );
+		}
+
+		if ( !isDefined( self.iw3d_exploded ) && isDefined( left.hop ) && part == 0 )
+			self thread iw3d_hop();
+
+		if ( !isDefined( self.iw3d_exploded ) && isDefined( left.sounds ) )
+		{
+			for ( i = 0; i < left.sounds.size; i++ )
+			{
+				if ( !isDefined( left.sound_causes[ i ] ) || left.sound_causes[ i ] == cause )
+					self thread iw3d_sound( left.sounds[ i ], left.tag );
+			}
+		}
+
+		if ( isDefined( left.loop_sounds ) )
+		{
+			for ( i = 0; i < left.loop_sounds.size; i++ )
+			{
+				if ( isDefined( left.loop_sound_causes[ i ] ) && left.loop_sound_causes[ i ] != cause )
+					continue;
+
+				alias = left.loop_sounds[ i ];
+				self thread iw3d_loop_sound( alias, left.tag );
+
+				key = "" + part;
+				if ( !isDefined( self.iw3d_loops[ key ] ) )
+					self.iw3d_loops[ key ] = [];
+
+				self.iw3d_loops[ key ][ self.iw3d_loops[ key ].size ] = "iw3d_stop" + alias;
+			}
+		}
+
+		if ( isDefined( left.drain_amount ) )
+		{
+			self notify( "iw3d_drain" + part );
+			if ( left.drain_amount > 0 )
+				self thread iw3d_drain( left.drain_amount, left.drain_interval, part, left.model, left.tag );
+		}
+
+		if ( isDefined( left.blast ) )
+			self thread iw3d_blast( part, left.blast );
+
+		if ( isDefined( left.physics ) )
+		{
+			velocity = point;
+			if ( isDefined( attacker ) )
+				velocity = vectorNormalize( point - attacker.origin ) * 200;
+
+			self thread iw3d_launch( left, point, velocity );
+			return;
+		}
+
+		refill = true;
 	}
 }
 
-health_drain( amount, interval, partIndex, modelName, tagName )
+iw3d_silence( part )
 {
-	self endon( "Health_Drain_State_Change" + partIndex );
+	key = "" + part;
+	if ( !isDefined( self.iw3d_loops[ key ] ) )
+		return;
+
+	for ( i = 0; i < self.iw3d_loops[ key ].size; i++ )
+		self notify( self.iw3d_loops[ key ][ i ] );
+
+	self.iw3d_loops[ key ] = undefined;
+}
+
+)gsc",
+    R"gsc(iw3d_spread( amount, point, direction, attacker, cause )
+{
+	if ( amount <= 0 || isDefined( self.iw3d_exploded ) )
+		return;
+
+	kind = self.iw3d_kind;
+	if ( !isDefined( kind ) )
+		return;
+
+	targets = [];
+	nearest = undefined;
+
+	for ( p = 0; p < kind.parts.size; p++ )
+	{
+		stages = kind.parts[ p ].stages;
+		for ( s = 0; s < stages.size; s++ )
+		{
+			if ( !isDefined( stages[ s ].model ) )
+				continue;
+
+			target = spawnStruct();
+			target.model = stages[ s ].model;
+
+			if ( p == 0 )
+			{
+				target.distance = distance( point, self.origin );
+			}
+			else
+			{
+				target.tag = stages[ s ].tag;
+				target.distance = distance( point, self getTagOrigin( target.tag ) );
+			}
+
+			if ( !isDefined( nearest ) || target.distance < nearest )
+				nearest = target.distance;
+
+			targets[ targets.size ] = target;
+		}
+	}
+
+	for ( i = 0; i < targets.size; i++ )
+	{
+		share = amount - ( targets[ i ].distance * 1.4 - nearest );
+		if ( share <= 0 || isDefined( self.iw3d_exploded ) )
+			continue;
+
+		self thread iw3d_hurt( share, targets[ i ].model, targets[ i ].tag, point, direction, attacker, cause );
+	}
+}
+
+iw3d_relay( amount, attacker, direction, point, cause )
+{
+	if ( isDefined( level.iw3_destructible_relay ) )
+		return;
+
+	level.iw3_destructible_relay = true;
+	waittillframeend;
+
+	if ( !isDefined( self.iw3d_exploded ) )
+		self notify( "damage", amount, attacker, direction, point, cause, "", "" );
+
+	level.iw3_destructible_relay = undefined;
+}
+
+iw3d_repeat( fx, tag, rate, part )
+{
+	self endon( "iw3d_fx" + part );
+
+	for ( ;; )
+	{
+		playFxOnTag( fx, self, tag );
+		wait rate;
+	}
+}
+
+iw3d_drain( amount, interval, part, modelName, tagName )
+{
+	self endon( "iw3d_drain" + part );
 
 	wait interval;
-
-	while ( self.destructible_parts[ partIndex ].v[ "health" ] > 0 )
+	while ( isDefined( self.iw3d_health[ part ] ) && self.iw3d_health[ part ] > 0 )
 	{
-		if ( getdvar( "debug_destructibles" ) == "1" )
-		{
-			iprintln( "health before damage: " + self.destructible_parts[ partIndex ].v[ "health" ] );
-			iprintln( "doing " + amount + " damage" );
-		}
-
 		self notify( "damage", amount, self, ( 0, 0, 0 ), ( 0, 0, 0 ), "MOD_UNKNOWN", modelName, tagName );
 		wait interval;
 	}
 }
 
-physics_launch( partIndex, stateIndex, point, initial_velocity )
+iw3d_launch( stage, point, velocity )
 {
-	state = level.iw3_destructible_type[ self.destuctableInfo ].parts[ partIndex ][ stateIndex ];
-	modelName = state.v[ "modelName" ];
-	tagName = state.v[ "tagName" ];
+	self hidePart( stage.tag );
 
-	self hidepart( tagName );
-
-	if ( getdvar( "destructibles_enable_physics" ) == "0" )
+	if ( getDvar( "destructibles_enable_physics" ) == "0" )
 		return;
 
-	if ( level.iw3_destructible_spawned.size >= level.iw3_destructible_spawned_limit )
-		physics_object_remove( level.iw3_destructible_spawned[ 0 ] );
+	if ( level.iw3_destructible_debris.size >= level.iw3_destructible_debris_limit )
+		iw3d_discard( level.iw3_destructible_debris[ 0 ] );
 
-	physicsObject = spawn( "script_model", self gettagorigin( tagName ) );
-	physicsObject.angles = self gettagangles( tagName );
-	physicsObject setmodel( modelName );
+	piece = spawn( "script_model", self getTagOrigin( stage.tag ) );
+	piece.angles = self getTagAngles( stage.tag );
+	piece setModel( stage.model );
+	level.iw3_destructible_debris[ level.iw3_destructible_debris.size ] = piece;
 
-	level.iw3_destructible_spawned[ level.iw3_destructible_spawned.size ] = physicsObject;
-
-	physicsObject physicslaunchclient( point, initial_velocity );
+	piece physicsLaunchClient( point, velocity );
 }
 
-physics_object_remove( ent )
+iw3d_discard( piece )
 {
-	newArray = [];
-	for ( i = 0; i < level.iw3_destructible_spawned.size; i++ )
+	kept = [];
+	for ( i = 0; i < level.iw3_destructible_debris.size; i++ )
 	{
-		if ( level.iw3_destructible_spawned[ i ] == ent )
-			continue;
-
-		newArray[ newArray.size ] = level.iw3_destructible_spawned[ i ];
+		if ( level.iw3_destructible_debris[ i ] != piece )
+			kept[ kept.size ] = level.iw3_destructible_debris[ i ];
 	}
 
-	level.iw3_destructible_spawned = newArray;
-	ent delete();
+	level.iw3_destructible_debris = kept;
+	piece delete();
 }
 
-)gsc",
-    R"gsc(explode( partIndex, force_min, force_max, range, mindamage, maxdamage )
+iw3d_blast( part, blast )
 {
-	if ( isdefined( self.exploded ) )
+	if ( isDefined( self.iw3d_exploded ) )
 		return;
 
-	self.exploded = true;
+	self.iw3d_exploded = true;
 
 	if ( self.classname == "script_vehicle" )
 		self notify( "death" );
 
 	wait 0.05;
 
-	parts = level.iw3_destructible_type[ self.destuctableInfo ].parts;
-	tagName = parts[ partIndex ][ self.destructible_parts[ partIndex ].v[ "currentState" ] ].v[ "tagName" ];
-	if ( isdefined( tagName ) )
-		explosionOrigin = self gettagorigin( tagName );
-	else
-		explosionOrigin = self.origin;
+	kind = self.iw3d_kind;
+	stage = kind.parts[ part ].stages[ self.iw3d_stage[ part ] ];
+	origin = self.origin;
+	if ( isDefined( stage ) && isDefined( stage.tag ) )
+		origin = self getTagOrigin( stage.tag );
 
-	self notify( "damage", maxdamage, self, ( 0, 0, 0 ), explosionOrigin, "MOD_EXPLOSIVE", "", "" );
-
+	self notify( "damage", blast.max, self, ( 0, 0, 0 ), origin, "MOD_EXPLOSIVE", "", "" );
 	waittillframeend;
 
-	for ( i = parts.size - 1; i >= 0; i-- )
+	for ( p = kind.parts.size - 1; p >= 0; p-- )
 	{
-		if ( i == partIndex )
+		if ( p == part )
 			continue;
 
-		stateIndex = self.destructible_parts[ i ].v[ "currentState" ];
-		if ( stateIndex >= parts[ i ].size )
-			stateIndex = parts[ i ].size - 1;
-
-		modelName = parts[ i ][ stateIndex ].v[ "modelName" ];
-		tagName = parts[ i ][ stateIndex ].v[ "tagName" ];
-
-		if ( !isdefined( modelName ) )
+		scale = kind.parts[ p ].debris_scale;
+		if ( !isDefined( scale ) || scale <= 0 )
 			continue;
 
-		if ( !isdefined( tagName ) )
+		stages = kind.parts[ p ].stages;
+		index = self.iw3d_stage[ p ];
+		if ( index >= stages.size )
+			index = stages.size - 1;
+
+		debris = stages[ index ];
+		if ( !isDefined( debris.model ) || !isDefined( debris.tag ) )
 			continue;
 
-		if ( self.destructible_parts[ i ] is_linked() && isdefined( parts[ i ][ 0 ].v[ "physicsOnExplosion" ] ) && parts[ i ][ 0 ].v[ "physicsOnExplosion" ] > 0 )
-		{
-			velocityScaler = parts[ i ][ 0 ].v[ "physicsOnExplosion" ];
-			point = self gettagorigin( tagName );
-			initial_velocity = vectornormalize( point - explosionOrigin );
-			scale = randomfloatrange( force_min, force_max ) * velocityScaler;
-			initial_velocity = ( initial_velocity[ 0 ] * scale, initial_velocity[ 1 ] * scale, initial_velocity[ 2 ] * scale );
-			self thread physics_launch( i, stateIndex, point, initial_velocity );
-		}
+		at = self getTagOrigin( debris.tag );
+		velocity = vectorNormalize( at - origin ) * ( randomFloatRange( blast.force_min, blast.force_max ) * scale );
+		self thread iw3d_launch( debris, at, velocity );
 	}
 
 	self notify( "stop_taking_damage" );
-
 	wait 0.05;
 
-	if ( !isdefined( self.damageOwner ) )
+	if ( isDefined( self.iw3d_owner ) )
 	{
-		self radiusdamage( explosionOrigin + ( 0, 0, 80 ), range, maxdamage, mindamage );
+		self radiusDamage( origin + ( 0, 0, 80 ), blast.range, blast.max, blast.min, self.iw3d_owner );
+		self.iw3d_owner notify( "destroyed_car" );
 	}
 	else
 	{
-		self radiusdamage( explosionOrigin + ( 0, 0, 80 ), range, maxdamage, mindamage, self.damageOwner );
-		self.damageOwner notify( "destroyed_car" );
+		self radiusDamage( origin + ( 0, 0, 80 ), blast.range, blast.max, blast.min );
 	}
 }
 
-is_linked()
+iw3d_hop()
 {
-	return !isdefined( self.unlinked );
-}
-
-play_loop_sound( alias, tag )
-{
-	org = spawn( "script_origin", ( 0, 0, 0 ) );
-	if ( isdefined( tag ) )
-		org.origin = self gettagorigin( tag );
-	else
-		org.origin = self.origin;
-
-	org playloopsound( alias );
-	self waittill( "stop sound" + alias );
-	org stoploopsound( alias );
-	org delete();
-}
-
-play_sound_on_tag( alias, tag )
-{
-	if ( isdefined( tag ) )
-	{
-		org = spawn( "script_origin", self gettagorigin( tag ) );
-		org linkto( self, tag, ( 0, 0, 0 ), ( 0, 0, 0 ) );
-	}
-	else
-	{
-		org = spawn( "script_origin", ( 0, 0, 0 ) );
-		org.origin = self.origin;
-		org.angles = self.angles;
-		org linkto( self );
-	}
-
-	org playsound( alias );
-	wait 5.0;
-	org delete();
-}
-
-notify_damage_after_frame( damage, attacker, direction_vec, point, damageType, modelName, tagName )
-{
-	if ( isdefined( level.iw3_destructible_notify_after_frame ) )
-		return;
-
-	level.iw3_destructible_notify_after_frame = true;
-	waittillframeend;
-	if ( isdefined( self.exploded ) )
-	{
-		level.iw3_destructible_notify_after_frame = undefined;
-		return;
-	}
-
-	self notify( "damage", damage, attacker, direction_vec, point, damageType, modelName, tagName );
-	level.iw3_destructible_notify_after_frame = undefined;
-}
-
-delete_ent( ent )
-{
-	ent delete();
-}
-
-explode_anim()
-{
-	self movez( 16, 0.3, 0, 0.2 );
-	self rotatepitch( 10, 0.3, 0, 0.2 );
+	self moveZ( 16, 0.3, 0, 0.2 );
+	self rotatePitch( 10, 0.3, 0, 0.2 );
 	wait 0.3;
-	self movez( -16, 0.3, 0.15, 0 );
-	self rotatepitch( -10, 0.3, 0.15, 0 );
+	self moveZ( -16, 0.3, 0.15, 0 );
+	self rotatePitch( -10, 0.3, 0.15, 0 );
+}
+
+iw3d_sound( alias, tag )
+{
+	if ( isDefined( tag ) )
+	{
+		emitter = spawn( "script_origin", self getTagOrigin( tag ) );
+		emitter linkTo( self, tag, ( 0, 0, 0 ), ( 0, 0, 0 ) );
+	}
+	else
+	{
+		emitter = spawn( "script_origin", self.origin );
+		emitter.angles = self.angles;
+		emitter linkTo( self );
+	}
+
+	emitter playSound( alias );
+	wait 5;
+	emitter delete();
+}
+
+iw3d_loop_sound( alias, tag )
+{
+	if ( isDefined( tag ) )
+		emitter = spawn( "script_origin", self getTagOrigin( tag ) );
+	else
+		emitter = spawn( "script_origin", self.origin );
+
+	emitter playLoopSound( alias );
+	self waittill( "iw3d_stop" + alias );
+	emitter stopLoopSound( alias );
+	emitter delete();
 }
 )gsc",
   };
