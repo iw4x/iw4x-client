@@ -1,5 +1,6 @@
 #include "Script.hpp"
 #include "DestructibleScript.hpp"
+#include "OldSchoolScript.hpp"
 
 #include <span>
 
@@ -37,7 +38,8 @@ namespace Components::IW3
     {
       static const std::vector<script_source> r
       {
-        {destructible_script_path, join (destructible_script)}
+        {destructible_script_path, join (destructible_script)},
+        {oldschool_script_path,    join (oldschool_script)}
       };
 
       return r;
