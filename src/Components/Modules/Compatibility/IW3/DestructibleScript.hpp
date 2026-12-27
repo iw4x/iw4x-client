@@ -423,7 +423,12 @@ iw3d_hurt( amount, modelName, tagName, point, direction, attacker, cause )
 			if ( part == 0 )
 			{
 				if ( isDefined( next.model ) )
+				{
 					self setModel( next.model );
+
+					if ( !isDefined( left.blast ) )
+						self iw3d_restore();
+				}
 			}
 			else
 			{
@@ -502,6 +507,27 @@ iw3d_hurt( amount, modelName, tagName, point, direction, attacker, cause )
 		}
 
 		refill = true;
+	}
+}
+
+iw3d_restore()
+{
+	kind = self.iw3d_kind;
+	for ( p = 1; p < kind.parts.size; p++ )
+	{
+		stages = kind.parts[ p ].stages;
+		index = self.iw3d_stage[ p ];
+
+		shown = undefined;
+		if ( index < stages.size && isDefined( stages[ index ].model ) )
+			shown = stages[ index ].tag;
+
+		for ( s = 0; s < stages.size; s++ )
+		{
+			tag = stages[ s ].tag;
+			if ( isDefined( tag ) && ( !isDefined( shown ) || tag != shown ) )
+				self hidePart( tag );
+		}
 	}
 }
 
