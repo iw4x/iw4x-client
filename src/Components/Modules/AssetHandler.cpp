@@ -104,6 +104,24 @@ namespace Components
 
       asset.material->info.sortKey = 0xE;
     }
+
+    if (type == Game::ASSET_TYPE_STRINGTABLE && Utils::String::Compare(name, "mp/unlockTable.csv"))
+    {
+      Game::StringTable* table (asset.stringTable);
+
+      for (int row = 0; table->columnCount > 2 && row < table->rowCount; ++row)
+      {
+        Game::StringTableCell* cells (&table->values[row * table->columnCount]);
+
+        if (cells[0].string && cells[2].string &&
+            std::strcmp(cells[0].string, "cardicon_prestige10_02") == 0 &&
+            std::strcmp(cells[2].string, "70") == 0)
+        {
+          cells[2].string = "69";
+          cells[2].hash = Game::StringTable_HashString("69");
+        }
+      }
+    }
   }
 
   bool AssetHandler::IsAssetEligible(Game::XAssetType type, Game::XAssetHeader* asset)
