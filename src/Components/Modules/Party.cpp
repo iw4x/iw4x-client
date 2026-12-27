@@ -283,7 +283,7 @@ namespace Components
     });
 
     PartyEnable = Dvar::Register<bool>("party_enable", Dedicated::IsEnabled(), Game::DVAR_NONE, "Enable party system");
-    Dvar::Register<bool>("xblive_privatematch", true, Game::DVAR_INIT, "private match");
+    Dvar::Var privateMatch (Dvar::Register<bool>("xblive_privatematch", true, Game::DVAR_INIT, "private match"));
 
     // Kill the party migrate handler - it's not necessary and has apparently been used in the past for trickery?
     Utils::Hook(0x1401152E0, PartyMigrate_HandlePacket, HOOK_JUMP).install()->quick();
@@ -424,6 +424,14 @@ namespace Components
     Utils::Hook::Xor<BYTE>(0x140105533, 1);
     Utils::Hook::Xor<BYTE>(0x140108EA4, 1);
     Utils::Hook::Xor<BYTE>(0x1401050BE, 1);
+
+    auto** privateMatchVar (static_cast<Game::dvar_t**>(Utils::Hook::AllocateNear(0x140000000, sizeof(Game::dvar_t*))));
+    *privateMatchVar = privateMatch.get<Game::dvar_t*>();
+
+    for (const uintptr_t place: {0x14026C510, 0x14026C759, 0x14026BD6F, 0x140267DAD, 0x140267E0D})
+    {
+      Utils::Hook::Displace(place, 7, 0x146784ED0, reinterpret_cast<uintptr_t>(privateMatchVar));
+    }
 
     // Set ui_maxclients to sv_maxclients
     for (const uintptr_t place: {0x140238258, 0x140238928, 0x14019DC89})
