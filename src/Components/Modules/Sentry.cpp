@@ -45,6 +45,32 @@ namespace Components
       return errorClasses[0];
     }
 
+    // Fatal errors for which a crash report is unlikely to tell us
+    // anything we don't already know from the error message itself.
+    //
+    // These tend to account for a fair proportion of the reports we
+    // receive and make it rather difficult to spot failures that warrant
+    // investigation on our part.
+    //
+    // We still record them as breadcrumbs so that, if we subsequently
+    // receive a crash report, we have some indication of what happened
+    // leading up to the crash.
+    //
+    constexpr std::string_view unreported[] =
+    {
+      "Couldn't load image '",            // Images missing from the install.
+      "Could not read the game file '",   // A damaged fastfile.
+      "IWD modified.",                    // An IWD changed under the game.
+      "Direct3DDevice9::Present failed",  // The driver lost the device.
+      "Join through Ranked or Unranked",  // A server turning direct joins away.
+      "SetPlayerData: Error at argument", // A mod's stats out of step with ours.
+    };
+
+    bool Reportable(const std::string_view text)
+    {
+      return std::ranges::none_of(unreported, [text](const std::string_view p) {return text.starts_with(p);});
+    }
+
     // Sys_Error shows the error in a dialog and then keeps the game around
     // until it is closed, which doesn't go through Com_Error. So capture it
     // ourselves before showing the dialog, which is otherwise what
@@ -52,7 +78,10 @@ namespace Components
     //
     void SetErrorText(const char* text)
     {
-      theRuntime->capture_with_minidump(SENTRY_LEVEL_FATAL, "sys_error", text);
+      if (Reportable(text))
+        theRuntime->capture_with_minidump(SENTRY_LEVEL_FATAL, "sys_error", text);
+      else
+        theRuntime->leave(::Sentry::trail::error, SENTRY_LEVEL_FATAL, std::format("sys_error: {}", text));
 
       Game::I_strncpyz(Game::s_wcd->errorString, text, sizeof(Game::s_wcd->errorString));
 
@@ -82,7 +111,7 @@ namespace Components
     // enough that asking every time would only get in the way, so we keep
     // them as breadcrumbs for when something does go wrong.
     //
-    if (error != Game::ERR_FATAL)
+    if (error != Game::ERR_FATAL || !Reportable(message))
     {
       theRuntime->leave(::Sentry::trail::error, classification.level,
         std::format("com_error.{}: {}", classification.name, message));
