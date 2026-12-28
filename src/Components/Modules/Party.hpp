@@ -37,5 +37,6 @@ namespace Components
 
     static const Game::dvar_t* UIDvarIntStub(const char* dvar);
     static int PartyMigrate_HandlePacket();
+    static int Session_GetMaxPlayers(Game::SessionData* session);
   };
 }

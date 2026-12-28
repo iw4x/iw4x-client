@@ -247,6 +247,26 @@ namespace Components
     return 0;
   }
 
+  // Size the session to party_maxplayers before starting the match.
+  //
+  // Starting the match sets sv_maxclients and party_maxplayers to the
+  // session's slots. But a private match (which is what a dedicated server
+  // hosts, see Dedicated::PostInitialization()) sizes its session once, from
+  // party_maxplayers at the time it starts. That is before the playlist rules
+  // get a chance to change it, and before the server's own config runs. So
+  // the match would undo whatever they set party_maxplayers to and we would
+  // be stuck with its default of 16. The lobby that IW4 starts for public
+  // matches resizes its session after applying the rules, and we do the same
+  // here, keeping the private slots and giving the rest to the public.
+  //
+  int Party::Session_GetMaxPlayers(Game::SessionData* session)
+  {
+    auto& d (session->dyn);
+    d.publicSlots = std::max((*Game::party_maxplayers)->current.integer - d.privateSlots, 0);
+
+    return d.privateSlots + d.publicSlots;
+  }
+
   bool Party::IsInLobby()
   {
     return (!Dedicated::IsRunning() && PartyEnable.get<bool>() && Dvar::Var("party_host").get<bool>());
@@ -394,6 +414,8 @@ namespace Components
 
     // Set NAT to open
     Utils::Hook::Set<int>(0x140426830, 1);
+
+    Utils::Hook(0x140111F21, Session_GetMaxPlayers, HOOK_CALL).install()->quick(); // PartyHost_StartMatch
 
     // Disable host migration
     //
