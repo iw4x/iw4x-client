@@ -41,6 +41,7 @@
 #include "Modules/Events.hpp"
 #include "Modules/FastFiles.hpp"
 #include "Modules/ForceUAV.hpp"
+#include "Modules/Gamma.hpp"
 #include "Modules/HudElemStrings.hpp"
 #include "Modules/Huffman.hpp"
 #include "Modules/Lean.hpp"
@@ -167,6 +168,7 @@ namespace Components
     Register(new FastFiles());
     Register(new FileSystem());
     Register(new ForceUAV());
+    Register(new Gamma());
     Register(new Rumble());
     Register(new hud_elem_strings());
     Register(new Huffman());
