@@ -17,8 +17,14 @@ local c_literal  = dofile (path.join (module_directory, "c-literal.lua"))
 -- produces. Files generated from the sources go into src/ under it, which
 -- mirrors their place in the source tree.
 --
+-- Note that a MinGW-w64 build with Tracy gets its own directory, since make
+-- doesn't notice changed compiler flags and we would otherwise have to
+-- rebuild everything each time we switch. The Visual Studio solution stays
+-- in build/ since generate-linux.sh expects it there.
+--
 local mingw = _OPTIONS["mingw"]
-local build_directory = path.join (_MAIN_SCRIPT_DIR, "build", mingw and "mingw" or "")
+local build_directory = path.join (_MAIN_SCRIPT_DIR, "build",
+                                   mingw and (_OPTIONS["profile"] and "mingw-profile" or "mingw") or "")
 local generated_directory = path.join (build_directory, "src")
 
 -- Return the path to a bundled Linux tool, relative to the build directory.
@@ -419,13 +425,15 @@ project "iw4x"
   -- files are written to the correct directory.
   --
   -- Note that this requires a Windows Git on PATH, which is normally
-  -- unavailable when building under Wine (see --no-buildinfo).
+  -- unavailable when building under Wine (see --no-buildinfo). Note also
+  -- that we pass on --profile since it decides the build directory.
   --
   if not _OPTIONS["no-buildinfo"] then
-    local command = string.format ("\"%s\" --file=\"%s\" %sgenerate-buildinfo",
+    local command = string.format ("\"%s\" --file=\"%s\" %s%sgenerate-buildinfo",
                                    path.translate (_PREMAKE_COMMAND),
                                    path.translate (_MAIN_SCRIPT),
-                                   mingw and "--mingw " or "")
+                                   mingw and "--mingw " or "",
+                                   _OPTIONS["profile"] and "--profile " or "")
 
     if mingw then
       makesettings

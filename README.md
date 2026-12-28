@@ -153,12 +153,12 @@ With the MinGW-w64 build from above, the option goes to premake:
 
 ```sh
 tools/linux/premake5 --mingw --profile gmake
-make -C build/mingw -j"$(nproc)" config=release_x64
+make -C build/mingw-profile -j"$(nproc)" config=release_x64
 ```
 
-Note that make doesn't notice changed compiler flags, so remove
-`build/mingw` before adding `--profile` to an existing build directory
-and again before dropping it.
+Note that a profiling build goes into `build/mingw-profile`, next to the
+normal one in `build/mingw`, so switching between them doesn't rebuild
+everything.
 
 On Windows, pass the option to `generate.bat`, for example from the
 `user.bat` described in [Crash reporting](#crash-reporting):
