@@ -129,7 +129,7 @@ namespace Game
   extern void SV_Map_f();
 
   // Stop the lobby and the private party if we are in them. This also clears
-  // party_host.
+  // party_host and leaves g_gametype as it was.
   //
   extern void SV_StopParties();
 

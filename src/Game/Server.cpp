@@ -321,6 +321,20 @@ namespace Game
   {
     AssertOffset(PartyData, inParty, 0x1814);
 
+    // Remember the gametype we are about to start, which the map
+    // rotation or the server configuration has latched in sv_gametype
+    // by this point.
+    //
+    // Note that stopping the lobby can result in a private party being
+    // started (see below). Starting the party has the unfortunate side
+    // effect of setting g_gametype to ui_gametype, which on a dedicated
+    // server is normally "war".
+    //
+    // We save the server's intended gametype here so we can restore it
+    // once we are done shutting down the parties.
+    //
+    const std::string gametype ((*sv_gametype)->latched.string);
+
     // Note that the order is important: stopping the lobby in the online
     // game can start a private party, which we then also have to stop.
     //
@@ -333,6 +347,8 @@ namespace Game
     {
       Party_StopParty(g_partyData);
     }
+
+    Dvar_SetString(*sv_gametype, gametype.c_str());
   }
 
   void SV_DevMap_f()
