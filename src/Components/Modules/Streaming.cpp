@@ -5,6 +5,7 @@
 #include "FileSystem.hpp"
 #include "Renderer.hpp"
 #include "Scheduler.hpp"
+#include "Upscale.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2100,10 +2101,14 @@ namespace Components
     // we can tell, on the render thread when recovering from a lost
     // device.
     //
+    // Note that only IW4 gets the upscaled images (see Upscale). We
+    // reopen a streamed image's file by its stock path to read its
+    // sharper tiers, so we stream the stock file.
+    //
     bool
     image_load_hook (Game::GfxImage* image, Game::Reader_t reader)
     {
-      return s.load (image, reader) || image_load_original (image, reader);
+      return s.load (image, reader) || image_load_original (image, Upscale::Reader (reader));
     }
 
     // Image_Release(). Runs on the thread that unloads the image's

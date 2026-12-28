@@ -91,6 +91,7 @@
 #include "Modules/Threading.hpp"
 #include "Modules/Toast.hpp"
 #include "Modules/UIFeeder.hpp"
+#include "Modules/Upscale.hpp"
 #include "Modules/Updater.hpp"
 #include "Modules/VisionFile.hpp"
 #include "Modules/Voice.hpp"
@@ -223,6 +224,7 @@ namespace Components
     Register(new Threading());
     Register(new Toast());
     Register(new UIFeeder());
+    Register(new Upscale());
     Register(new Updater());
     Register(new VisionFile());
     Register(new Voice());
