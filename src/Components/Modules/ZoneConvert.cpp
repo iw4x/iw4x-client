@@ -638,6 +638,12 @@ namespace zone
     // eventually perform them.
     //
     using plan = vector<step>;
+
+    fs::path
+    output_file (const step& s)
+    {
+      return fs::path (s.to) += ".out";
+    }
   }
 
   // Planning.
@@ -1521,25 +1527,29 @@ namespace zone
       string o (s.to.parent_path ().generic_string ());
       string f (s.from.generic_string ());
 
-      // We would like Unlinker to write into the same log as us. Since
-      // it is a separate process, that basically means giving it an
-      // inheritable handle and wiring that handle up as stdout and
-      // stderr.
+      // We have Unlinker write its output to a separate log file which
+      // we append to our own log once the process has exited (see
+      // collect()).
+      //
+      // For this to work, the file handle must be inheritable by the
+      // child process so we can specify it as the handle for both its
+      // standard output and standard error streams at process creation.
       //
       SECURITY_ATTRIBUTES sa {};
       sa.nLength = sizeof (sa);
       sa.bInheritHandle = TRUE;
 
-      // There may be several Unlinkers writing at once, so open for
-      // append and let the other instances keep the file open too.
-      // Their lines may end up mixed together. Presumably that is fine
-      // as long as each diagnostic says which fastfile it belongs to.
+      // We use a separate log file for each fastfile since we may have
+      // several instances of Unlinker running concurrently. This allows
+      // us to collect the entire output of each invocation and retain
+      // the context in which its diagnostics were issued when incorporating
+      // them into our log.
       //
-      HANDLE l (CreateFileA (log_file,
-                             FILE_APPEND_DATA,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE,
+      HANDLE l (CreateFileA (output_file (s).string ().c_str (),
+                             GENERIC_WRITE,
+                             FILE_SHARE_READ,
                              &sa,
-                             OPEN_ALWAYS,
+                             CREATE_ALWAYS,
                              FILE_ATTRIBUTE_NORMAL,
                              nullptr));
 
@@ -1643,6 +1653,56 @@ namespace zone
       recoverable
     };
 
+    // A fastfile for which the conversion failed.
+    //
+    // We distinguish the case where Unlinker was unable to load the
+    // original fastfile since this normally indicates a problem with
+    // the user's installation. Knowing this allows us to issue a more
+    // useful diagnostic once the conversion process has finished.
+    //
+    struct failure
+    {
+      fs::path from;
+      bool     damaged = false;
+    };
+
+    // Collect the output of the Unlinker invocation for the specified
+    // step and return true if it appears to have failed to load the
+    // original fastfile.
+    //
+    bool
+    collect (const step& s)
+    {
+      const fs::path f (output_file (s));
+      string o;
+
+      {
+        ifstream is (f, ios::binary);
+        o.assign (istreambuf_iterator<char> (is), istreambuf_iterator<char> ());
+      }
+
+      error_code ec;
+      fs::remove (f, ec);
+
+      if (ofstream os (log_file, ios::app | ios::binary); os.is_open ())
+        os << o;
+
+      // Unfortunately, the exit status alone does not tell us at what
+      // point Unlinker failed. Of particular interest to us is whether
+      // it managed to load the original fastfile, since a failure to do
+      // so is something the user may be able to rectify by repairing
+      // their installation.
+      //
+      // For now we infer this from the diagnostics issued by Unlinker.
+      //
+      // @@ It would be good to have Unlinker communicate this distinction
+      //    via its exit status so that we don't have to rely on the
+      //    wording of its diagnostics here.
+      //
+      return o.find ("Failed to load zone") != string::npos ||
+             o.find ("Could not find file") != string::npos;
+    }
+
     // Fail with the message m if s is fatal. Otherwise, log l, which says the
     // same as a log line.
     //
@@ -1658,7 +1718,7 @@ namespace zone
     // Run the conversions and return the fastfiles that could not be
     // converted.
     //
-    vector<fs::path>
+    vector<failure>
     spawn (const vector<const step*>& ss, progress& pg, severity sv)
     {
       if (!fs::exists (converter_name))
@@ -1674,10 +1734,10 @@ namespace zone
                         converter_name),
                 format ("{} was not found next to the game", converter_name));
 
-        vector<fs::path> r;
+        vector<failure> r;
 
         for (const step* s: ss)
-          r.push_back (s->from);
+          r.push_back ({s->from});
 
         return r;
       }
@@ -1714,7 +1774,7 @@ namespace zone
       };
 
       vector<running> rs;
-      vector<fs::path> failed;
+      vector<failure> failed;
 
       // next walks the not-yet-started part of ss. done is for the
       // progress bar and counts finished attempts, successful or
@@ -1766,7 +1826,8 @@ namespace zone
                             "started: {}",
                             s.from.generic_string (), converter_name, e));
 
-            failed.push_back (s.from);
+            collect (s);
+            failed.push_back ({s.from});
             pg.finished (++done);
           }
 
@@ -1845,11 +1906,12 @@ namespace zone
             error_code ec;
             fs::remove (ss[r.s]->to, ec);
 
-            failed.push_back (ss[r.s]->from);
+            collect (*ss[r.s]);
+            failed.push_back ({ss[r.s]->from});
           }
 
           for (; next < ss.size (); ++next)
-            failed.push_back (ss[next]->from);
+            failed.push_back ({ss[next]->from});
 
           break;
         }
@@ -1871,6 +1933,8 @@ namespace zone
         CloseHandle (rs[i].h);
         rs.erase (rs.begin () + static_cast<ptrdiff_t> (i));
 
+        const bool d (collect (s));
+
         if (string r (reject (s, e)); !r.empty ())
         {
           // There may be a partial output from a failed conversion. Leaving it
@@ -1886,7 +1950,7 @@ namespace zone
           fs::remove (s.to, ec);
 
           log ("could not convert \"{}\": {}", s.from.generic_string (), r);
-          failed.push_back (s.from);
+          failed.push_back ({s.from, d});
         }
         else
           stamp (s.from, s.to);
@@ -1901,7 +1965,7 @@ namespace zone
       return failed;
     }
 
-    vector<fs::path>
+    vector<failure>
     execute (const plan& p, progress& pg)
     {
       // Most of the plan can simply be executed as we walk it.
@@ -1940,7 +2004,7 @@ namespace zone
       // concurrency calculation pleasantly straightforward.
       //
       return ss.empty ()
-        ? vector<fs::path> ()
+        ? vector<failure> ()
         : spawn (ss, pg, severity::fatal);
     }
   }
@@ -2197,7 +2261,7 @@ namespace zone
 
       window_progress pg ("IW4x - Converting user maps", ss.size ());
 
-      if (const vector<fs::path> f (spawn (ss, pg, severity::recoverable));
+      if (const vector<failure> f (spawn (ss, pg, severity::recoverable));
           !f.empty ())
         log ("{} of {} user map fastfiles could not be converted",
              f.size (), ss.size ());
@@ -2233,7 +2297,7 @@ namespace zone
 
       log ("{}: {} steps, {} of them conversions", ph.name, p.size (), n);
 
-      vector<fs::path> f;
+      vector<failure> f;
 
       // There is no point flashing a window for a phase that just moves
       // a few files around. If there are conversions, though, they may
@@ -2270,14 +2334,44 @@ namespace zone
         //
         record_revision ();
 
-        string ns;
+        vector<fs::path> damaged;
+        vector<fs::path> failed;
 
-        for (const fs::path& s: f)
-          ns.append (s.filename ().generic_string ()).append ("\n");
+        for (const failure& x: f)
+          (x.damaged ? damaged : failed).push_back (x.from);
+
+        auto names = [] (const vector<fs::path>& fs)
+        {
+          string r;
+
+          for (const fs::path& s: fs)
+            r.append (s.generic_string ()).append ("\n");
+
+          return r;
+        };
+
+        // A damaged fastfile is down to the installation, so there is
+        // nothing to report: the player has to repair it.
+        //
+        const string dm (
+          damaged.empty ()
+          ? string ()
+          : format ("Your IW4x installation appears to be damaged: {} was unable "
+                    "to read {} of its fastfiles:\n\n{}\n\n"
+                    "This can happen when upgrading from a sufficiently old version "
+                    "of IW4x. We suggest reinstalling IW4x into a clean directory.",
+                    converter_name, damaged.size (), names (damaged)));
+
+        if (failed.empty ())
+          fail (dm);
 
         string m (format ("{} of {} fastfiles could not be converted:\n\n{}\n"
                           "See \"{}\" for what {} said about them.",
-                          f.size (), n, ns, log_file, converter_name));
+                          failed.size (), n, names (failed), log_file,
+                          converter_name));
+
+        if (!dm.empty ())
+          m = dm + "\n\n" + m;
 
         // Offer to send the fastfiles along with the log, since we most
         // likely need the fastfile itself to tell what went wrong. Writing
@@ -2286,13 +2380,13 @@ namespace zone
         // on its own.
         //
         vector<fs::path> as {fs::path (log_file)};
-        as.insert (as.end (), f.begin (), f.end ());
+        as.insert (as.end (), failed.begin (), failed.end ());
 
         jthread t (
           [o = Sentry::discover (),
            as = move (as),
            d = format ("{} of {} fastfiles could not be converted",
-                       f.size (), n)] ()
+                       failed.size (), n)] ()
           {
             Sentry::offer (o, "zone_conversion", d, as);
           });
