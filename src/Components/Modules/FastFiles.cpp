@@ -56,6 +56,11 @@ namespace Components
     std::vector<Game::XZoneInfo> data;
     Utils::Merge(&data, zoneInfo, zoneCount);
 
+    if (FastFiles::Exists("iw4/common_mp"))
+    {
+      data.push_back({ "iw4/common_mp", 1, 0 });
+    }
+
     if (FastFiles::Exists("iw4/patch_mp"))
     {
       data.push_back({ "iw4/patch_mp", 1, 0 });
