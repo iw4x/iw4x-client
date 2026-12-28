@@ -2176,6 +2176,20 @@ namespace Components
     AssertOffset (Game::GfxImageFileHeader, fileSizeForPicmip, 0x10);
     AssertSize   (Game::GfxImageFileHeader, 32);
 
+    // Raise the size of the buffer that IW4 reads an .iwi file into from
+    // 12MB to 64MB. A 4096x4096 DXT5 image (say, one of our upscaled
+    // menu images) takes 16MB without mipmaps, which IW4 refuses with
+    // "Needed to allocate at least ... MB to load images". The buffer is
+    // allocated on first use, and both places that check the size
+    // (0x140069AA0 and 0x140069B30) also allocate it, so we patch the
+    // check and the allocation in each.
+    //
+    for (const uintptr_t a: {0x140069AB6, 0x140069AF8, 0x140069C56, 0x140069C97})
+    {
+      assert (Utils::Hook::Get<std::uint32_t> (a) == 0xC00000);
+      Utils::Hook::Set<std::uint32_t> (a, 64 * 1024 * 1024);
+    }
+
     // The sizes are those of the instructions that each detour
     // overwrites at the start of the function.
     //
