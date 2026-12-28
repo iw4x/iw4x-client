@@ -285,7 +285,7 @@ namespace Components
     }
   }
 
-  
+
   void Stats::SprintfLiveStorageFilenameWithFsGame(char* target, size_t size, const char* fsGame)
   {
     size_t fsGameLength = strnlen(fsGame, size);
@@ -310,7 +310,7 @@ namespace Components
       target[fsGameLength] = '\\';
       std::memcpy(&target[fsGameLength + 1], baseStatName, baseStatNameLength);
       target[lastPosition] = '\x00';
-    }   
+    }
   }
 
   // Old iw4x versions used to write stats in the mods directory. Now we do it like CoD4 does - player directory.
@@ -319,7 +319,7 @@ namespace Components
     const auto basePath = (*Game::fs_basepath)->current.string + "\\mods"s;
 
     auto modFolders = FileSystem::GetSysFileList(basePath, "", true);
-    
+
     constexpr size_t statsDirLength = 32;
     char statsDirName[statsDirLength]; // 32 is how big the game allocates it normally
 
@@ -620,7 +620,33 @@ namespace Components
     // Note that x64 sends the stats as the J server command.
     //
     Utils::Hook (0x1400E7090, CG_SetStatsFromServer, HOOK_CALL).install ()->quick (); // CG_DeployServerCommand: J.
-    Utils::Hook (0x1400D6B70, CG_InitUnlockedItems, HOOK_CALL).install ()->quick (); // CG_Init: snapshot unlocked items.
+    Utils::Hook (0x1400D6B70, CG_InitUnlockedItems, HOOK_CALL).install ()->quick (); // CG_Init(): Snapshot the unlocked items.
+
+    // In x64, after accepting the stats sent by the server, the client
+    // performs a merge with the stats it had prior to the update. The
+    // merge is driven by mp/playerconstantdata.def and
+    // mp/playerprogressdata.def from the stock patch_mp.
+    //
+    // For fields described as constant, the merge restores the previous
+    // value if it differs from the one supplied by the server. For fields
+    // describing player progression, it restores the previous value only
+    // if the server has decreased it.
+    //
+    // There is no corresponding merge in x86 and quite a few mods rely
+    // on being able to modify, for example, the player's custom classes
+    // from a server-side script. With the merge in place, these changes
+    // are accepted only to be undone immediately afterwards.
+    //
+    // To retain compatibility with such mods, disable the constant data
+    // portion of the merge. We can leave the progress data portion in
+    // place since it serves to prevent a server from rolling back the
+    // player's existing progression.
+    //
+    // Note that the stats a server modifies when running a mod belong
+    // to that mod and are stored separately from the player's stock
+    // multiplayer stats.
+    //
+    Utils::Hook::Nop (0x140281E77, 5);
 
     // 'M' Seems to be used on Xbox only for parsing platform specific ranks
     //
