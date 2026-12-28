@@ -2441,6 +2441,9 @@ namespace Components
   ZoneConvert::
   ZoneConvert ()
   {
+    Utils::NamedMutex m ("iw4x_zone_conversion");
+    const lock_guard<Utils::NamedMutex> l (m);
+
     zone::convert ();
   }
 }
