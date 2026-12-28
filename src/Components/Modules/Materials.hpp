@@ -4,6 +4,9 @@ extern "C"
 {
   void Materials_ImageVersionCheck();
   void Materials_DeathMessageStub();
+  void Materials_FindTextureStub();
+  void Materials_MissingTextureStub();
+  void Materials_ReportMissingTexture(const Game::Material* material, unsigned int hash);
 
   int Materials_WriteDeathMessageIcon(char* string, int offset, Game::Material* material);
 }

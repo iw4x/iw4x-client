@@ -223,6 +223,38 @@ namespace Components
     Utils::Hook(0x1400EBF20, Materials_DeathMessageStub, HOOK_CALL).install()->quick();
     Utils::Hook::Nop(0x1400EBF25, 6);
 
+    // When setting up the textures for a material pass, the renderer
+    // looks up each sampler referenced by the technique in the material's
+    // texture table using the hash of its name.
+    //
+    // The lookup assumes that the material provides a texture for every
+    // sampler referenced by its technique and consequently makes no
+    // provision for reaching the end of the table. We have encountered
+    // materials in mods and converted maps for which this assumption
+    // does not hold. In such cases the lookup carries on interpreting
+    // whatever happens to follow the texture table in memory as further
+    // entries, eventually resulting in an invalid image being passed
+    // to SetTexture().
+    //
+    // To prevent this, limit the lookup to textureCount entries.
+    //
+    // Note that the original implementation takes advantage of the
+    // ordering of the texture table by resuming the search from where
+    // it found the preceding texture. We preserve this behaviour with
+    // the provision that, if the search reaches the end of the table,
+    // we make another attempt starting from the beginning. This should
+    // accommodate materials whose texture tables are not in the order
+    // expected by the renderer.
+    //
+    // If we still cannot find the texture, issue a diagnostic identifying
+    // the material and leave the existing sampler binding undisturbed.
+    //
+    // @@ Perhaps we should bind a default image in this case. For now
+    //    leaving the sampler as it is seems sufficient to keep the game
+    //    running, though the resulting surface may look rather odd.
+    //
+    Utils::Hook(0x14006B7D0, Materials_FindTextureStub, HOOK_JUMP).install()->quick();
+
     // Resolve preview images to loadscreens
     Utils::Hook(0x14006A1A6, Materials::FormatImagePath, HOOK_CALL).install()->quick();
 
@@ -279,4 +311,26 @@ namespace Components
 int Materials_WriteDeathMessageIcon(char* string, int offset, Game::Material* material)
 {
   return Components::Materials::WriteDeathMessageIcon(string, offset, material);
+}
+
+// Issue a diagnostic for a material that does not provide a texture
+// referenced by its technique.
+//
+// We only do this once per material since the renderer may attempt to
+// bind the missing texture every time it draws a surface using this
+// material, which could result in a rather substantial amount of log
+// output over the course of a few frames.
+//
+// Note that we only get here on the render thread, so access to the
+// set of materials we've already reported don't need to be synchronized.
+//
+void Materials_ReportMissingTexture(const Game::Material* material, const unsigned int hash)
+{
+  static std::unordered_set<const Game::Material*> reported;
+
+  if (reported.insert(material).second)
+    Components::Logger::Print("material '{}' has no texture {:#010x} that its technique '{}' samples\n",
+                              material->info.name,
+                              hash,
+                              material->techniqueSet != nullptr ? material->techniqueSet->name : "");
 }
