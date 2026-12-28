@@ -1182,6 +1182,9 @@ namespace Components
       //
       Command::AddSV("map", [](const Command::Params* params)
       {
+        if (Dedicated::DeferMapCommand(params))
+          return;
+
         if (Dedicated::IsEnabled() && !Party::IsEnabled() && *params->get(1) != '\0')
         {
           Game::SV_StopParties();
@@ -1190,7 +1193,13 @@ namespace Components
         Game::SV_Map_f();
       });
 
-      Command::AddSV("devmap", []([[maybe_unused]] const Command::Params* params) {Game::SV_DevMap_f();});
+      Command::AddSV("devmap", [](const Command::Params* params)
+      {
+        if (Dedicated::DeferMapCommand(params))
+          return;
+
+        Game::SV_DevMap_f();
+      });
     });
 
     Utils::Hook(0x140239ABC, Maps::SV_SpawnServer_SetCheats, HOOK_CALL).install()->quick();

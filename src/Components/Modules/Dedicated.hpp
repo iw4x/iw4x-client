@@ -24,6 +24,12 @@ namespace Components
     static bool IsEnabled();
     static bool IsRunning();
 
+    // Return true if the command, which starts a map, has to wait until we
+    // have set up the session, in which case we run it then (see
+    // PostInitialization()).
+    //
+    static bool DeferMapCommand(const Command::Params* params);
+
     static void Heartbeat();
 
   private:
@@ -33,6 +39,9 @@ namespace Components
 
     static void PostInitialization();
     static void PostInitialization_Hk();
+
+    static bool RunningStartupCommands;
+    static std::vector<std::string> DeferredMapCommands;
 
     static void Com_ClampMsec(int msec);
 

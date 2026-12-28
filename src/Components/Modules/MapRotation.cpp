@@ -209,8 +209,11 @@ namespace Components
     // commands, presumably since its playlists did the rotating. So we
     // register it here, which is where x86 does it as well.
     //
-    Command::AddSV("map_rotate", []([[maybe_unused]] const Command::Params* params)
+    Command::AddSV("map_rotate", [](const Command::Params* params)
     {
+      if (Dedicated::DeferMapCommand(params))
+        return;
+
       SV_MapRotate_f();
     });
   }

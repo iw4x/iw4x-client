@@ -17,6 +17,9 @@ namespace Components
 
   const Game::dvar_t* Dedicated::com_dedicated;
 
+  bool Dedicated::RunningStartupCommands;
+  std::vector<std::string> Dedicated::DeferredMapCommands;
+
   bool Dedicated::IsEnabled()
   {
     static std::optional<bool> flag;
@@ -27,6 +30,15 @@ namespace Components
     }
 
     return flag.value();
+  }
+
+  bool Dedicated::DeferMapCommand(const Command::Params* params)
+  {
+    if (!RunningStartupCommands)
+      return false;
+
+    DeferredMapCommands.emplace_back(params->join(0));
+    return true;
   }
 
   bool Dedicated::IsRunning()
@@ -62,23 +74,39 @@ namespace Components
     Command::Execute("xblive_rankedmatch 1");
     Command::Execute("xblive_privatematch 1");
     Command::Execute("xblive_privateserver 0");
-    Command::Execute("xstartprivatematch");
-    //Command::Execute("xstartlobby");
     Command::Execute("cl_maxpackets 125");
     Command::Execute("snaps 30");
     Command::Execute("com_maxfps 125");
 
-    // Queue the startup commands after the ones above, the same way. Note
-    // that we don't call Com_AddStartupCommands() for this: on x64 it runs
-    // each command right away, and a map command that runs ahead of the
-    // session setup above leaves us with a server that never loads the map.
+    // Run the startup commands after the ones above, the same way, but before
+    // we set up the session. The session is set up according to what they set
+    // (party_enable, the playlist), typically in a config they exec. With
+    // party_enable still at its default, for example, the session starts a
+    // party on a playlist the server doesn't have and the server fails to
+    // start.
     //
+    // A map command, on the other hand, has to wait until the session is set
+    // up, since otherwise the server never loads the map. So we hold those
+    // back (see DeferMapCommand()) and run them afterwards, in order.
+    //
+    RunningStartupCommands = true;
+
     for (int i = 0; i < *Game::com_numConsoleLines; ++i)
     {
       if (*Game::com_consoleLines[i] != '\0')
       {
         Command::Execute(Game::com_consoleLines[i]);
       }
+    }
+
+    RunningStartupCommands = false;
+
+    Command::Execute("xstartprivatematch");
+    //Command::Execute("xstartlobby");
+
+    for (const auto& command : std::exchange(DeferredMapCommands, {}))
+    {
+      Command::Execute(command);
     }
   }
 
