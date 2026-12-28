@@ -235,7 +235,7 @@ namespace Components
     const auto packetCount = Game::MSG_ReadByte(msg);
     for (auto packet = 0; packet < packetCount; ++packet)
     {
-      voicePacket.dataSize = Game::MSG_ReadShort(msg);
+      voicePacket.dataSize = Game::MSG_ReadByte(msg);
       if (voicePacket.dataSize <= 0 || voicePacket.dataSize > MAX_VOICE_PACKET_DATA)
       {
         Logger::Print(Game::CON_CHANNEL_SERVER, "Received invalid voice packet of size {} from {}\n", voicePacket.dataSize, cl->name);
