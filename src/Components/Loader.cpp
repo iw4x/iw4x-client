@@ -40,6 +40,7 @@
 #include "Modules/Elevators.hpp"
 #include "Modules/Events.hpp"
 #include "Modules/FastFiles.hpp"
+#include "Modules/Fonts.hpp"
 #include "Modules/ForceUAV.hpp"
 #include "Modules/Gamma.hpp"
 #include "Modules/HudElemStrings.hpp"
@@ -167,6 +168,7 @@ namespace Components
     Register(new Events());
     Register(new FastFiles());
     Register(new FileSystem());
+    Register(new Fonts());
     Register(new ForceUAV());
     Register(new Gamma());
     Register(new Rumble());

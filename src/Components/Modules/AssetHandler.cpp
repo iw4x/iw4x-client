@@ -542,6 +542,11 @@ namespace Components
     Game::ReallocateAssetPool(Game::ASSET_TYPE_MENULIST, 128 * 2);
     Game::ReallocateAssetPool(Game::ASSET_TYPE_MENU, 740 * 2);
 
+    // Double the stock font pool (16), which our code_post_gfx_mp would
+    // otherwise exhaust with its 4K fonts (see Fonts).
+    //
+    Game::ReallocateAssetPool(Game::ASSET_TYPE_FONT, 16 * 2);
+
     // double rawfile asset pool
     // loading iw4/patch_mp.ff exhausts the entire rawfile pool, as
     // rawfiles from iw4x_00.iwd have been moved to iw4/patch_mp.ff
