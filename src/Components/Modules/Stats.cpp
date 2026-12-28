@@ -1,5 +1,6 @@
 #include "Stats.hpp"
 #include "ServerCommands.hpp"
+#include "Toast.hpp"
 
 #include "GSC/Script.hpp"
 
@@ -13,6 +14,16 @@ namespace Components
     //
     constexpr std::uintptr_t LiveStorageStats = 0x141BD8BC0;
     constexpr std::size_t PlayerDataSize = 0x1FFC;
+
+    const auto LiveStorage_SetPersistentDataVersion =
+      reinterpret_cast<void (*) (int, bool)> (0x1401FA110);
+
+    const auto LiveStorage_DataSet =
+      reinterpret_cast<void (*) (std::int64_t, int, const char* const*)> (0x1401F6FB0);
+
+    constexpr std::uintptr_t DefaultKillstreaks[] = {0x1404230A8, 0x1404233A0, 0x1404233B8};
+
+    const auto LiveStorage_UploadStats = reinterpret_cast<void (*) (int)> (0x1401F8BB0);
 
     struct StructuredDataLookup
     {
@@ -167,6 +178,39 @@ namespace Components
         Network::SendRaw(Game::NS_CLIENT1, *Game::connectedHost, std::string(reinterpret_cast<char*>(msg.data), msg.cursize));
       }
     }
+  }
+
+  void Stats::ResetStats()
+  {
+    if (Dedicated::IsEnabled())
+      return;
+
+    // The game refuses to change the player data from here on (and errors
+    // out), so let's say so instead.
+    //
+    if (Game::CL_GetLocalClientConnectionState(0) >= Game::CA_CONNECTING)
+    {
+      Toast::Show("cardicon_locked", "^1Error", "Not allowed while connected to a server.", 3000);
+      return;
+    }
+
+    if (!Game::LiveStorage_DoWeHaveStats(0))
+    {
+      Toast::Show("cardicon_locked", "^1Error", "Your stats are not loaded yet.", 3000);
+      return;
+    }
+
+    LiveStorage_SetPersistentDataVersion(0, true);
+
+    for (const auto t: DefaultKillstreaks)
+    {
+      LiveStorage_DataSet(0, 0, reinterpret_cast<const char* const*>(t));
+    }
+
+    *reinterpret_cast<bool*>(LiveStorageStats + 0x2001) = true;
+    LiveStorage_UploadStats(0);
+
+    Command::Execute("updateCanUnlockStats");
   }
 
   void Stats::UpdateClasses([[maybe_unused]] const UIScript::Token& token, [[maybe_unused]] const Game::uiInfo_s* info)
@@ -516,6 +560,8 @@ namespace Components
     // unlockstats runs, so we register it ourselves.
     //
     Command::Add("setPlayerData", LiveStorage_DataSetCmd);
+
+    Command::Add("resetstats", ResetStats);
 
     // Rename stat file
     //

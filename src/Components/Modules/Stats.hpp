@@ -24,6 +24,8 @@ namespace Components
 
     static void SendStats();
 
+    static void ResetStats();
+
     // The Steam ID and the file name hash we encrypt the stats with, which are
     // those of the stat files of earlier IW4x versions. That way the old files
     // still read.
