@@ -90,6 +90,42 @@ namespace Components
 
       MessageBoxA(GetActiveWindow(), text, "Error", MB_ICONERROR);
     }
+
+    // By the time an uncaught C++ exception results in a call to abort(),
+    // there is relatively little information about the exception itself
+    // in the crash report. In particular, the stack we get on the Sentry
+    // side tends to describe the termination machinery and the SDK's
+    // abort handler.
+    //
+    // We can still obtain the exception in our terminate handler, so
+    // record whatever information is available about it as a breadcrumb
+    // before letting abort() take its usual course.
+    //
+    [[noreturn]] void Terminate()
+    {
+      std::string what("no exception is in flight");
+
+      if (const std::exception_ptr e = std::current_exception())
+      {
+        try
+        {
+          std::rethrow_exception(e);
+        }
+        catch (const std::exception& x)
+        {
+          what = x.what();
+        }
+        catch (...)
+        {
+          what = "an exception not derived from std::exception";
+        }
+      }
+
+      if (theRuntime != nullptr)
+        theRuntime->leave(::Sentry::trail::error, SENTRY_LEVEL_FATAL, std::format("terminate: {}", what));
+
+      std::abort();
+    }
   }
 
   ::Sentry::runtime* Sentry::Runtime()
@@ -166,6 +202,8 @@ namespace Components
     }, Scheduler::Pipeline::MAIN, theRuntime->configuration().refresh_interval);
 
     Utils::Hook(Game::Sys_SetErrorText, SetErrorText, HOOK_JUMP).install()->quick();
+
+    std::set_terminate(Terminate);
 
     Scheduler::OnGameShutdown([]
     {
