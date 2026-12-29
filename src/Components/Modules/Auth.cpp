@@ -426,6 +426,18 @@ namespace Components
     return GetKeyHash(GuidKey.getPublicKey());
   }
 
+  std::string Auth::GetPublicKey()
+  {
+    LoadKey();
+    return GuidKey.getPublicKey();
+  }
+
+  std::string Auth::Sign(const std::string& message)
+  {
+    LoadKey();
+    return Utils::Cryptography::ECC::SignMessage(GuidKey, message);
+  }
+
   void Auth::StoreKey()
   {
     if (!Dedicated::IsEnabled() && GuidKey.isValid())

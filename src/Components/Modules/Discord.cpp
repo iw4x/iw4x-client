@@ -338,9 +338,11 @@ namespace Components
           const auto target = Party::Target();
 
           // Only a server on the internet is one that friends can join, so
-          // we leave out the address of any other.
+          // we leave out the address of any other. We also leave out the one
+          // of a friend's private match, since anyone who sees the presence
+          // could join it and learn the friend's address.
           //
-          if (target.getType() == Game::NA_IP && !target.isLocal())
+          if (!Party::IsTargetPrivate() && target.getType() == Game::NA_IP && !target.isLocal())
           {
             scene.address = target.getString();
           }
