@@ -633,6 +633,16 @@ namespace Components
           // Public party
           info.set("matchtype", std::to_string(JoinContainer::MatchType::PARTY_LOBBY));
         }
+        else if (Dvar::Var("sv_running").get<bool>())
+        {
+          // Private party whose match has started
+          //
+          // There is no lobby left to join at this point. If someone tries
+          // to anyway, then the match ends for the host. So have them
+          // connect to the match itself.
+          //
+          info.set("matchtype", std::to_string(JoinContainer::MatchType::DEDICATED_MATCH));
+        }
         else
         {
           // Private party
