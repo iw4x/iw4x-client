@@ -65,6 +65,10 @@ namespace Components
     constexpr auto InviteInterval = 1'000;
     constexpr auto InviteTimeout = 5'000;
 
+    // How long the player has to confirm that they want to remove a friend.
+    //
+    constexpr auto RemoveTimeout = 5'000;
+
     // How long we answer to a friend the server announced.
     //
     constexpr auto KnockTimeout = 20'000;
@@ -77,12 +81,12 @@ namespace Components
     constexpr auto PrivateLobbyMenu = "menu_xboxlive_privatelobby";
     constexpr auto Feeder = 61.0f;
 
-    // The key that opens it, and the menus it does so in. None of them have
-    // a field to type in. Note that popup_friends closes itself on the same
-    // key.
+    // The key that opens it, and the menus it does so in (the last two are what
+    // escape opens in a match). None of them have a field to type in.
+    // Note that popup_friends closes itself on the same key.
     //
     constexpr auto MenuKey = 'f';
-    constexpr const char* MenuKeyMenus[] = { "main_text", PrivateLobbyMenu, "menu_xboxlive_lobby" };
+    constexpr const char* MenuKeyMenus[] = { "main_text", PrivateLobbyMenu, "menu_xboxlive_lobby", "class", "team_marinesopfor" };
 
     class Reader
     {
@@ -238,7 +242,8 @@ namespace Components
         Code,
         Add,
         Request,
-        Friend
+        Friend,
+        Hint
       };
 
       Kind kind;
@@ -259,6 +264,11 @@ namespace Components
     std::vector<Row> Rows;
     Row::Kind SelectedKind = Row::Kind::Code;
     std::uint64_t SelectedId = 0;
+
+    // The player that a second press of the delete key removes.
+    //
+    std::uint64_t RemovingId = 0;
+    int RemovingSince = 0;
 
     std::string ServerName;
     Network::Address Server;
@@ -347,12 +357,18 @@ namespace Components
       return menu && Game::Menus_MenuIsInStack(Game::uiContext, menu);
     }
 
-    // Return true if we are in the lobby of a private match, be it ours or a
-    // friend's. The friends list is for inviting others then.
-    //
     bool InPrivateLobby()
     {
       return !Game::CL_IsCgameInitialized() && IsMenuOpen(PrivateLobbyMenu);
+    }
+
+    // Return true if the friends list is for inviting others rather than for
+    // joining them. That is, in the lobby of a private match, be it ours or a
+    // friend's, and in a match that we host.
+    //
+    bool IsInviting()
+    {
+      return Game::CL_IsCgameInitialized() ? Game::cgsArray[0].localServer : InPrivateLobby();
     }
 
     void Notify(const std::string& title, const std::string& text)
@@ -498,9 +514,10 @@ namespace Components
     //
     std::string DescribeRow(const Friend& f)
     {
+      if (f.id == RemovingId) return "^1Press Delete again to remove";
       if (f.invited) return "^2Invited you. Double-click to join";
 
-      if (IsOnline(f) && InPrivateLobby())
+      if (IsOnline(f) && IsInviting())
       {
         return std::format("{}  {}", Describe(f.status), f.asked ? "^2Invited" : "^3Double-click to invite");
       }
@@ -522,7 +539,7 @@ namespace Components
 
       for (const auto& r : Requests)
       {
-        Rows.push_back({ Row::Kind::Request, r.id, { "^3!", DisplayName(r.name, r.id), "^3Added you. Double-click to add them back" } });
+        Rows.push_back({ Row::Kind::Request, r.id, { "^3!", DisplayName(r.name, r.id), r.id == RemovingId ? "^1Press Delete again to decline" : "^3Added you. Double-click to add them back" } });
       }
 
       auto order = List;
@@ -537,6 +554,11 @@ namespace Components
       for (const auto& f : order)
       {
         Rows.push_back({ Row::Kind::Friend, f.id, { IsOnline(f) ? "^2*" : "", DisplayName(f.name, f.id), DescribeRow(f) } });
+      }
+
+      if (!List.empty() || !Requests.empty())
+      {
+        Rows.push_back({ Row::Kind::Hint, 0, { "", "", "Delete removes the selected player" } });
       }
     }
 
@@ -612,7 +634,11 @@ namespace Components
     void FailJoin(const std::string& message)
     {
       Joining.reset();
-      Party::ConnectError(message);
+
+      // Don't put an error over the match that we are still in.
+      //
+      if (Game::CL_IsCgameInitialized()) Notify("^1Friends", message);
+      else Party::ConnectError(message);
     }
 
     void StartJoin(const std::uint64_t id)
@@ -635,7 +661,8 @@ namespace Components
       join.start = Game::Sys_Milliseconds();
       Joining = join;
 
-      Command::Execute("openmenu popup_reconnectingtoparty");
+      if (Game::CL_IsCgameInitialized()) Notify("Friends", std::format("Joining {}...", DisplayName(f->name, id)));
+      else Command::Execute("openmenu popup_reconnectingtoparty");
     }
 
     bool HasRoom()
@@ -651,7 +678,7 @@ namespace Components
 
       const auto name = DisplayName(f->name, id);
 
-      if (!InPrivateLobby() || !Dvar::Var("party_host").get<bool>()) Notify("Friends", "Only the host of a private match can invite friends.");
+      if (!IsInviting() || !Dvar::Var("party_host").get<bool>()) Notify("Friends", "Only the host of a private match can invite friends.");
       else if (!FriendsAllowJoin.get<bool>()) Notify("Friends", "Set friends_allowJoin to 1 to let friends join you.");
       else if (!HasRoom()) Notify("Friends", "Your lobby is full.");
       else if (!IsOnline(*f)) Notify("Friends", std::format("{} is offline.", name));
@@ -917,6 +944,12 @@ namespace Components
         Inviting.reset();
       }
 
+      if (RemovingId && Elapsed(RemovingSince, RemoveTimeout))
+      {
+        RemovingId = 0;
+        BuildRows();
+      }
+
       if (ServerName.empty() || Resolving) return;
 
       if (Token && Elapsed(LastHeard, ServerTimeout)) LogOut();
@@ -1049,7 +1082,7 @@ namespace Components
           //
           if (f->invited && !wasInvited)
           {
-            Notify("Invite", std::format("{} invited you to their match.{}", DisplayName(f->name, id), Game::CL_IsCgameInitialized() ? "" : " Press F to join."));
+            Notify("Invite", std::format("{} invited you to their match.{}", DisplayName(f->name, id), Game::CL_IsCgameInitialized() ? " Press Escape, then F to join." : " Press F to join."));
           }
           else if (!wasOnline && Synchronized && !Game::CL_IsCgameInitialized())
           {
@@ -1154,42 +1187,71 @@ namespace Components
         }
         break;
       case Row::Kind::Friend:
-        if (const auto* f = Find(SelectedId); f && !f->invited && InPrivateLobby()) StartInvite(SelectedId);
+        if (const auto* f = Find(SelectedId); f && !f->invited && IsInviting()) StartInvite(SelectedId);
         else StartJoin(SelectedId);
+        break;
+      case Row::Kind::Hint:
         break;
       }
     }
 
+    // Remove the selected friend, or decline the selected request, if the
+    // player asks for it twice.
+    //
+    void RemoveSelected()
+    {
+      if (SelectedKind != Row::Kind::Friend && SelectedKind != Row::Kind::Request) return;
+
+      if (RemovingId == SelectedId)
+      {
+        RemovingId = 0;
+        Remove(SelectedId);
+        return;
+      }
+
+      RemovingId = SelectedId;
+      RemovingSince = Game::Sys_Milliseconds();
+      BuildRows();
+    }
+
     bool (*UI_KeyEvent_Original)(int localClientNum, int key, int down);
 
-    // No menu has a button for the friends list, so open it with a key. In
-    // the list, let enter do what a double-click does.
+    // Open the friends list with a key, since not every menu has a button for
+    // it. In the list, let enter do what a double-click does, and delete
+    // remove the selected player.
     //
     bool UI_KeyEvent_Hk(const int localClientNum, const int key, const int down)
     {
-      if (down && (key == MenuKey || key == Game::K_ENTER))
+      const auto* menu = down ? Game::Menu_GetFocused(Game::uiContext) : nullptr;
+
+      if (menu && menu->window.name)
       {
-        const auto* menu = Game::Menu_GetFocused(Game::uiContext);
-        const auto isFocused = [menu](const char* name) { return menu && menu->window.name && !_stricmp(menu->window.name, name); };
+        const auto isFocused = [menu](const char* name) { return !_stricmp(menu->window.name, name); };
 
         if (key == MenuKey && std::ranges::any_of(MenuKeyMenus, isFocused))
         {
-          Command::Execute(std::format("openmenu {}", Menu));
+          Game::Menus_OpenByName(Game::uiContext, Menu);
           return true;
         }
 
-        // Leave the close button to the menu.
-        //
-        const auto isList = [menu]
+        if ((key == Game::K_ENTER || key == Game::K_DEL) && isFocused(Menu))
         {
+          // Leave the close button to the menu.
+          //
           const auto i = menu->cursorItem[0];
-          return i >= 0 && i < menu->itemCount && menu->items[i] && menu->items[i]->special == Feeder;
-        };
+          const auto* item = i >= 0 && i < menu->itemCount ? menu->items[i] : nullptr;
 
-        if (key == Game::K_ENTER && isFocused(Menu) && isList())
-        {
-          Activate();
-          return true;
+          if (item && item->special == Feeder)
+          {
+            // Go by the row that is highlighted, which may not be the one that
+            // was last clicked.
+            //
+            Select(item->cursorPos[0]);
+
+            if (key == Game::K_ENTER) Activate();
+            else RemoveSelected();
+            return true;
+          }
         }
       }
 

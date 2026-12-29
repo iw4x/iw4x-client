@@ -25,8 +25,8 @@ namespace Components
   // network code.
   //
   // Note that the list shows up in popup_friends, a menu that is already in
-  // the raw files (from when IW4x had Steam friends). F opens it in the main
-  // menu and in lobbies.
+  // the raw files (from when IW4x had Steam friends). F opens it in the
+  // main menu, in lobbies, and in the pause menu.
   //
   class Friends : public Component
   {
