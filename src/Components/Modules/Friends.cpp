@@ -27,7 +27,9 @@ namespace Components
     constexpr std::size_t MaxEndpoints = 8;
     constexpr std::size_t CookieSize = 32;
 
-    constexpr std::uint8_t FlagJoinable = 1;
+    constexpr std::uint8_t FlagJoinable = 1 << 0;
+    constexpr std::uint8_t FlagInvited = 1 << 1; // They invited us.
+    constexpr std::uint8_t FlagAsked = 1 << 2;   // We invited them.
 
     enum class Status : std::uint8_t
     {
@@ -60,6 +62,9 @@ namespace Components
     constexpr auto JoinInterval = 400;
     constexpr auto JoinTimeout = 10'000;
 
+    constexpr auto InviteInterval = 1'000;
+    constexpr auto InviteTimeout = 5'000;
+
     // How long we answer to a friend the server announced.
     //
     constexpr auto KnockTimeout = 20'000;
@@ -69,6 +74,7 @@ namespace Components
     // popup_friends and its list.
     //
     constexpr auto Menu = "popup_friends";
+    constexpr auto PrivateLobbyMenu = "menu_xboxlive_privatelobby";
     constexpr auto Feeder = 61.0f;
 
     // The key that opens it, and the menus it does so in. None of them have
@@ -76,7 +82,7 @@ namespace Components
     // key.
     //
     constexpr auto MenuKey = 'f';
-    constexpr const char* MenuKeyMenus[] = { "main_text", "menu_xboxlive_privatelobby", "menu_xboxlive_lobby" };
+    constexpr const char* MenuKeyMenus[] = { "main_text", PrivateLobbyMenu, "menu_xboxlive_lobby" };
 
     class Reader
     {
@@ -175,6 +181,8 @@ namespace Components
 
       Status status = Status::Offline;
       bool joinable = false;
+      bool invited = false; // They invited us.
+      bool asked = false;   // We invited them.
       std::string detail;
 
       // Whether they ever were online for us, in which case they did add us
@@ -209,6 +217,13 @@ namespace Components
     {
       std::uint64_t id = 0;
       std::uint64_t nonce = 0;
+      int start = 0;
+      int lastRequest = 0;
+    };
+
+    struct Invite
+    {
+      std::uint64_t id = 0;
       int start = 0;
       int lastRequest = 0;
     };
@@ -264,6 +279,7 @@ namespace Components
     bool Synchronized = false;
 
     std::optional<Join> Joining;
+    std::optional<Invite> Inviting;
     std::unordered_map<std::uint64_t, int> Knocks;
 
     // Return true if the interval has passed since the time, or if there is
@@ -329,6 +345,14 @@ namespace Components
     {
       auto* menu = Game::Menus_FindByName(Game::uiContext, name);
       return menu && Game::Menus_MenuIsInStack(Game::uiContext, menu);
+    }
+
+    // Return true if we are in the lobby of a private match, be it ours or a
+    // friend's. The friends list is for inviting others then.
+    //
+    bool InPrivateLobby()
+    {
+      return !Game::CL_IsCgameInitialized() && IsMenuOpen(PrivateLobbyMenu);
     }
 
     void Notify(const std::string& title, const std::string& text)
@@ -455,6 +479,11 @@ namespace Components
       }
     }
 
+    bool IsOnline(const Friend& f)
+    {
+      return f.status >= Status::Menus && f.status <= Status::Server;
+    }
+
     std::string Describe(const Friend& f)
     {
       if (f.status == Status::Unknown && !f.confirmed) return "Offline or hasn't added you yet";
@@ -465,9 +494,18 @@ namespace Components
       return f.joinable ? std::format("^2{}", text) : text;
     }
 
-    bool IsOnline(const Friend& f)
+    // The same for the list, where a double-click may do more than join.
+    //
+    std::string DescribeRow(const Friend& f)
     {
-      return f.status >= Status::Menus && f.status <= Status::Server;
+      if (f.invited) return "^2Invited you. Double-click to join";
+
+      if (IsOnline(f) && InPrivateLobby())
+      {
+        return std::format("{}  {}", Describe(f.status), f.asked ? "^2Invited" : "^3Double-click to invite");
+      }
+
+      return Describe(f);
     }
 
     std::string ConnectionText()
@@ -490,6 +528,7 @@ namespace Components
       auto order = List;
       std::ranges::stable_sort(order, [](const Friend& a, const Friend& b)
       {
+        if (a.invited != b.invited) return a.invited;
         if (a.joinable != b.joinable) return a.joinable;
         if (IsOnline(a) != IsOnline(b)) return IsOnline(a);
         return _stricmp(a.name.data(), b.name.data()) < 0;
@@ -497,7 +536,7 @@ namespace Components
 
       for (const auto& f : order)
       {
-        Rows.push_back({ Row::Kind::Friend, f.id, { IsOnline(f) ? "^2*" : "", DisplayName(f.name, f.id), Describe(f) } });
+        Rows.push_back({ Row::Kind::Friend, f.id, { IsOnline(f) ? "^2*" : "", DisplayName(f.name, f.id), DescribeRow(f) } });
       }
     }
 
@@ -599,6 +638,27 @@ namespace Components
       Command::Execute("openmenu popup_reconnectingtoparty");
     }
 
+    bool HasRoom()
+    {
+      const auto capacity = *Game::party_maxplayers ? (*Game::party_maxplayers)->current.integer : 18;
+      return Game::PartyHost_CountMembers(Game::g_lobbyData) < capacity;
+    }
+
+    void StartInvite(const std::uint64_t id)
+    {
+      const auto* f = Find(id);
+      if (!f) return;
+
+      const auto name = DisplayName(f->name, id);
+
+      if (!InPrivateLobby() || !Dvar::Var("party_host").get<bool>()) Notify("Friends", "Only the host of a private match can invite friends.");
+      else if (!FriendsAllowJoin.get<bool>()) Notify("Friends", "Set friends_allowJoin to 1 to let friends join you.");
+      else if (!HasRoom()) Notify("Friends", "Your lobby is full.");
+      else if (!IsOnline(*f)) Notify("Friends", std::format("{} is offline.", name));
+      else if (f->asked) Notify("Friends", std::format("You already invited {}.", name));
+      else Inviting = Invite{ id, Game::Sys_Milliseconds() };
+    }
+
     // Connect to where we found the friend. If we are in a game, then leave
     // it first, the same as the connect command does.
     //
@@ -642,12 +702,6 @@ namespace Components
       return Clean(std::format("{} on {}", mode ? mode : gametype, name ? name : map.data())).substr(0, MaxDetail);
     }
 
-    bool HasRoom()
-    {
-      const auto capacity = *Game::party_maxplayers ? (*Game::party_maxplayers)->current.integer : 18;
-      return Game::PartyHost_CountMembers(Game::g_lobbyData) < capacity;
-    }
-
     Presence Observe()
     {
       Presence p;
@@ -686,7 +740,7 @@ namespace Components
           p.serverPort = target.getPort();
         }
       }
-      else if (IsMenuOpen("menu_xboxlive_privatelobby"))
+      else if (InPrivateLobby())
       {
         p.status = Status::Lobby;
         p.detail = Activity((*Game::ui_gametype)->current.string, (*Game::ui_mapname)->current.string);
@@ -748,6 +802,16 @@ namespace Components
       Joining->lastRequest = Game::Sys_Milliseconds();
     }
 
+    void SendInvite()
+    {
+      Writer w;
+      w.number(Token);
+      w.number(Inviting->id);
+      Network::SendCommand(Server, "frInvite", w.data());
+
+      Inviting->lastRequest = Game::Sys_Milliseconds();
+    }
+
     void SendNonce(const Network::Address& address, const char* command, const std::uint64_t nonce)
     {
       Writer w;
@@ -765,6 +829,8 @@ namespace Components
       {
         f.status = Status::Unknown;
         f.joinable = false;
+        f.invited = false;
+        f.asked = false;
         f.detail.clear();
       }
 
@@ -844,6 +910,13 @@ namespace Components
         }
       }
 
+      if (Inviting && Elapsed(Inviting->start, InviteTimeout))
+      {
+        const auto* f = Find(Inviting->id);
+        Notify("^1Friends", std::format("Unable to invite {}.", f ? DisplayName(f->name, f->id) : "your friend"));
+        Inviting.reset();
+      }
+
       if (ServerName.empty() || Resolving) return;
 
       if (Token && Elapsed(LastHeard, ServerTimeout)) LogOut();
@@ -865,6 +938,11 @@ namespace Components
       {
         SendUpdate(presence);
       }
+
+      // Note that the server only takes the invite once it knows that we can
+      // be joined, so this goes after the update.
+      //
+      if (Inviting && Published.joinable && Elapsed(Inviting->lastRequest, InviteInterval)) SendInvite();
     }
 
     // Handle a packet that only the server may send. The handler gets what
@@ -947,10 +1025,19 @@ namespace Components
         if (!f) continue;
 
         const auto wasOnline = IsOnline(*f);
+        const auto wasInvited = f->invited;
 
         f->status = status;
         f->joinable = IsOnline(*f) && (flags & FlagJoinable);
+        f->invited = f->joinable && (flags & FlagInvited);
+        f->asked = IsOnline(*f) && (flags & FlagAsked);
         f->detail = detail;
+
+        if (f->asked && Inviting && Inviting->id == id)
+        {
+          Inviting.reset();
+          Notify("Friends", std::format("Invited {}.", DisplayName(f->name, id)));
+        }
 
         if (IsOnline(*f))
         {
@@ -958,7 +1045,13 @@ namespace Components
           if (!name.empty()) f->name = name;
           f->confirmed = true;
 
-          if (!wasOnline && Synchronized && !Game::CL_IsCgameInitialized())
+          // Unlike the rest, this is worth interrupting a match for.
+          //
+          if (f->invited && !wasInvited)
+          {
+            Notify("Invite", std::format("{} invited you to their match.{}", DisplayName(f->name, id), Game::CL_IsCgameInitialized() ? "" : " Press F to join."));
+          }
+          else if (!wasOnline && Synchronized && !Game::CL_IsCgameInitialized())
           {
             Notify("Friends", std::format("{} is online.", DisplayName(f->name, id)));
           }
@@ -1061,7 +1154,8 @@ namespace Components
         }
         break;
       case Row::Kind::Friend:
-        StartJoin(SelectedId);
+        if (const auto* f = Find(SelectedId); f && !f->invited && InPrivateLobby()) StartInvite(SelectedId);
+        else StartJoin(SelectedId);
         break;
       }
     }
@@ -1131,6 +1225,15 @@ namespace Components
 
       named("friends_remove", Remove);
       named("friends_join", StartJoin);
+      named("friends_invite", StartInvite);
+
+      // This is what the invite button of the private match lobby runs. The
+      // game would open the friends list of Steam, which we don't have.
+      //
+      Command::Add("xshowfriendslist", []
+      {
+        Command::Execute(std::format("openmenu {}", Menu));
+      });
 
       Command::Add("friends_list", []
       {

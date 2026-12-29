@@ -304,6 +304,71 @@ func TestJoinRefused(t *testing.T) {
 	}
 }
 
+func (p *player) invite(id uint64) []sent {
+	m := message(cmdInvite)
+	m.u64(p.token)
+	m.u64(id)
+	return p.w.handle(p.addr, m)
+}
+
+func TestInvite(t *testing.T) {
+	w := newWorld(t)
+	a, b := w.player("198.51.100.1:1111"), w.player("203.0.113.1:2222")
+	menus := presence{status: statusMenus}
+
+	flags := func(o sent, p *player, id uint64) byte {
+		t.Helper()
+		if o.command != cmdState || o.to != p.addr || o.r.u64() != p.token || o.r.u8() != 1 || o.r.u64() != id {
+			t.Fatalf("unexpected %s to %v", o.command, o.to)
+		}
+		o.r.u8()
+		return o.r.u8()
+	}
+
+	a.update(lobby, b.id)
+	b.update(menus)
+	if out := a.invite(b.id); len(out) != 0 {
+		t.Error("invited someone who didn't add them")
+	}
+	b.update(menus, a.id)
+	a.update(menus, b.id)
+	if out := a.invite(b.id); len(out) != 0 {
+		t.Error("invited to nothing")
+	}
+
+	a.update(lobby, b.id)
+	out := a.invite(b.id)
+	if len(out) != 2 || flags(out[0], b, a.id) != flagJoinable|flagInvited || flags(out[1], a, b.id) != flagAsked {
+		t.Fatalf("got %v", out)
+	}
+	// Repeating it only confirms it again.
+	if out := a.invite(b.id); len(out) != 1 || flags(out[0], a, b.id) != flagAsked {
+		t.Errorf("got %v", out)
+	}
+	// It is still there in case the packet got lost.
+	if e := b.update(menus, a.id)[a.id]; e.flags != flagJoinable|flagInvited {
+		t.Errorf("update: %+v", e)
+	}
+
+	b.join(a.id)
+	if e := b.update(menus, a.id)[a.id]; e.flags != flagJoinable {
+		t.Errorf("after joining: %+v", e)
+	}
+
+	a.invite(b.id)
+	w.now = w.now.Add(inviteTimeout)
+	if e := b.update(menus, a.id)[a.id]; e.flags != flagJoinable {
+		t.Errorf("expired: %+v", e)
+	}
+
+	a.invite(b.id)
+	a.update(menus, b.id)
+	a.update(lobby, b.id)
+	if e := b.update(menus, a.id)[a.id]; e.flags != flagJoinable {
+		t.Errorf("another lobby: %+v", e)
+	}
+}
+
 func TestLoginRejectsForgeries(t *testing.T) {
 	w := newWorld(t)
 	a, b := w.player("198.51.100.1:1111"), w.player("203.0.113.1:2222")

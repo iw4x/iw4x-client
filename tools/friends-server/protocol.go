@@ -33,6 +33,7 @@ const (
 	cmdLogin  = "frLogin"
 	cmdUpdate = "frUpdate"
 	cmdJoin   = "frJoin"
+	cmdInvite = "frInvite"
 	cmdBye    = "frBye"
 )
 
@@ -58,7 +59,12 @@ const (
 	statusRequest // They listed us but we didn't list them (yet).
 )
 
-const flagJoinable = 1
+// What a friend's entry in the state says besides their status.
+const (
+	flagJoinable = 1 << iota
+	flagInvited  // They invited the player.
+	flagAsked    // The player invited them.
+)
 
 type routeResult byte
 

@@ -24,6 +24,9 @@ const (
 	maxSessions      = 50000
 	maxSessionsPerIP = 32
 
+	// How long an invite lasts.
+	inviteTimeout = time.Minute
+
 	// The most friend requests that we show to a player at a time, so that
 	// nobody can flood their list.
 	maxRequests = 10
@@ -51,7 +54,11 @@ type session struct {
 	local   []netip.AddrPort
 	friends map[uint64]struct{}
 
+	// Who invited the player, and when.
+	invites map[uint64]time.Time
+
 	joins bucket
+	asks  bucket
 }
 
 func (s *session) lists(id uint64) bool {
@@ -141,6 +148,8 @@ func (s *server) handle(from netip.AddrPort, p []byte, now time.Time) {
 		s.update(from, r, now)
 	case cmdJoin:
 		s.join(from, r, now)
+	case cmdInvite:
+		s.invite(from, r, now)
 	case cmdBye:
 		if c := s.session(from, r, now); c != nil {
 			s.drop(c)
@@ -205,7 +214,7 @@ func (s *server) login(from netip.AddrPort, r *reader, now time.Time) {
 		if len(s.byID) >= maxSessions || s.perIP[from.Addr()] >= maxSessionsPerIP {
 			return
 		}
-		c = &session{id: id, token: s.newToken(), addr: from}
+		c = &session{id: id, token: s.newToken(), addr: from, invites: map[uint64]time.Time{}}
 		s.byID[id] = c
 		s.byToken[c.token] = c
 		s.perIP[from.Addr()]++
@@ -311,7 +320,17 @@ func (s *server) update(from netip.AddrPort, r *reader, now time.Time) {
 	c.server, c.mapped, c.local = srv, mapped, local
 	s.relist(c, friends)
 
-	s.sendState(c, order)
+	// An invite is to what the player is hosting now, not to what they may
+	// host next.
+	if flags&flagJoinable == 0 {
+		for id := range friends {
+			if f := s.byID[id]; f != nil {
+				delete(f.invites, c.id)
+			}
+		}
+	}
+
+	s.sendState(c, order, now)
 }
 
 // relist replaces the player's friends and keeps the wanted index in step.
@@ -344,7 +363,7 @@ func (s *server) unwant(id, by uint64) {
 // sendState tells the player about their friends, in as many packets as it
 // takes. Each entry stands on its own, so a lost packet only delays the
 // entries in it until the next update.
-func (s *server) sendState(c *session, order []uint64) {
+func (s *server) sendState(c *session, order []uint64, now time.Time) {
 	var entries [][]byte
 
 	add := func(id uint64, st status, flags byte, name, detail string) {
@@ -361,7 +380,14 @@ func (s *server) sendState(c *session, order []uint64) {
 		f := s.byID[id]
 		switch {
 		case f != nil && f.status != statusOffline && f.lists(c.id):
-			add(id, f.status, f.flags&flagJoinable, f.name, f.detail)
+			flags := f.flags & flagJoinable
+			if flags != 0 && c.invitedBy(id, now) {
+				flags |= flagInvited
+			}
+			if f.invitedBy(c.id, now) {
+				flags |= flagAsked
+			}
+			add(id, f.status, flags, f.name, f.detail)
 		default:
 			// Either they are offline or they didn't list the player. We only
 			// know who listed whom while they are online, and we don't give
@@ -383,7 +409,6 @@ func (s *server) sendState(c *session, order []uint64) {
 			}
 		}
 	}
-
 	for first := true; first || len(entries) > 0; first = false {
 		w := message(cmdState)
 		w.u64(c.token)
@@ -396,6 +421,38 @@ func (s *server) sendState(c *session, order []uint64) {
 		}
 		s.send(c.addr, w.b)
 	}
+}
+
+// invite asks a friend to join the player. It becomes part of what the friend
+// hears about the player, so if the packet we send right away gets lost, then
+// their next update makes up for it. The player hears back the same way.
+func (s *server) invite(from netip.AddrPort, r *reader, now time.Time) {
+	c := s.session(from, r, now)
+	if c == nil {
+		return
+	}
+	id := r.u64()
+	if r.err != nil || !c.asks.take(now, 2, 10) {
+		return
+	}
+
+	f := s.byID[id]
+	if f == nil || !c.lists(id) || !f.lists(c.id) || c.flags&flagJoinable == 0 {
+		return
+	}
+
+	// The player repeats the message until they hear back, which doesn't make
+	// it another invite.
+	if !f.invitedBy(c.id, now) {
+		f.invites[c.id] = now
+		s.sendState(f, []uint64{c.id}, now)
+	}
+	s.sendState(c, []uint64{id}, now)
+}
+
+func (s *session) invitedBy(id uint64, now time.Time) bool {
+	at, ok := s.invites[id]
+	return ok && now.Sub(at) < inviteTimeout
 }
 
 // join introduces the player to a friend: both get the other's endpoints and
@@ -429,6 +486,7 @@ func (s *server) join(from netip.AddrPort, r *reader, now time.Time) {
 		reply(routeRefused, nil)
 		return
 	}
+	delete(c.invites, id)
 
 	if f.status == statusServer {
 		if !public(f.server) {
@@ -490,6 +548,11 @@ func (s *server) expire(now time.Time) {
 	for _, c := range s.byID {
 		if now.Sub(c.seen) > sessionTimeout {
 			s.drop(c)
+		}
+		for id := range c.invites {
+			if !c.invitedBy(id, now) {
+				delete(c.invites, id)
+			}
 		}
 	}
 	for a, l := range s.limits {

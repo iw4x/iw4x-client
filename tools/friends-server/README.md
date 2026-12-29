@@ -36,6 +36,8 @@ in `src/Components/Modules/Friends.cpp`.
 
 - A friend shows as online only once both players have added each other.
 - Someone who was added by a player sees that as a request.
+- The host of a private match can invite friends, who then see the invite for a
+  minute.
 - Friends learn a player's address only when they join them, and only while that
   player lets friends join (`friends_allowJoin`).
 
