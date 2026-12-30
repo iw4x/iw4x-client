@@ -25,6 +25,7 @@
 #include "Modules/Chat.hpp"
 #include "Modules/ClanTags.hpp"
 #include "Modules/ClientCommand.hpp"
+#include "Modules/ClipBrushes.hpp"
 #include "Modules/ConnectProtocol.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Controller.hpp"
@@ -153,6 +154,7 @@ namespace Components
     Register(new Chat());
     Register(new ClanTags());
     Register(new ClientCommand());
+    Register(new ClipBrushes());
     Register(new ConnectProtocol());
     Register(new Console());
     Register(new Controller());
