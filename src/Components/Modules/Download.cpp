@@ -695,6 +695,69 @@ namespace Components
     }
   }
 
+  struct FileHash
+  {
+    std::uint64_t size;
+    std::string hash;
+  };
+
+  // Return the size and hash of a file, or nullopt if it's missing or empty.
+  //
+  // Hashing the mod takes a while and every client that needs a file asks for
+  // it, so we reuse a hash for as long as the file's size and modification
+  // time stay the same. That way a file replaced on a running server is still
+  // picked up by the next request.
+  //
+  static std::optional<FileHash> HashFile(const std::filesystem::path& path)
+  {
+    struct CacheEntry
+    {
+      std::uintmax_t size;
+      std::filesystem::file_time_type time;
+      FileHash hash;
+    };
+
+    // Only used by the mongoose thread.
+    //
+    static std::unordered_map<std::string, CacheEntry> cache;
+
+    std::error_code error;
+
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size == 0)
+    {
+      return {};
+    }
+
+    const auto time = std::filesystem::last_write_time(path, error);
+    if (error)
+    {
+      return {};
+    }
+
+    const auto key = path.generic_string();
+    const auto entry = cache.find(key);
+    if (entry != cache.end() && entry->second.size == size && entry->second.time == time)
+    {
+      return entry->second.hash;
+    }
+
+    FileHash result{ size, Utils::Cryptography::SHA256::ComputeFile(key, true) };
+    if (result.hash.empty())
+    {
+      return {};
+    }
+
+    // Don't keep the hash of a file that changed while we were reading it.
+    //
+    if (std::filesystem::file_size(path, error) == size && std::filesystem::last_write_time(path, error) == time)
+    {
+      cache.insert_or_assign(key, CacheEntry{ size, time, result });
+    }
+
+    return result;
+  }
+
   std::optional<std::string> Download::InfoHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
     if (!(*Game::sv_running)->current.enabled)
@@ -754,8 +817,7 @@ namespace Components
 
   std::optional<std::string> Download::ListHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
-    static nlohmann::json jsonList;
-    static std::filesystem::path fsGamePre;
+    nlohmann::json jsonList;
 
     if (!VerifyPassword(c, hm))
     {
@@ -765,10 +827,8 @@ namespace Components
 
     const std::filesystem::path fsGame = (*Game::fs_gameDirVar)->current.string;
 
-    if (!fsGame.empty() && (fsGamePre != fsGame))
+    if (!fsGame.empty())
     {
-      fsGamePre = fsGame;
-
       std::vector<nlohmann::json> fileList;
 
       const auto path = (*Game::fs_basepath)->current.string / fsGame;
@@ -784,16 +844,16 @@ namespace Components
           continue;
         }
 
-        auto fileBuffer = Utils::IO::ReadFile(filename.generic_string());
-        if (fileBuffer.empty())
+        const auto fileHash = HashFile(filename);
+        if (!fileHash)
         {
           continue;
         }
 
         std::unordered_map<std::string, nlohmann::json> jsonFileList;
         jsonFileList["name"] = file;
-        jsonFileList["size"] = fileBuffer.size();
-        jsonFileList["hash"] = Utils::Cryptography::SHA256::Compute(fileBuffer, true);
+        jsonFileList["size"] = fileHash->size;
+        jsonFileList["hash"] = fileHash->hash;
 
         fileList.emplace_back(jsonFileList);
       }
@@ -808,8 +868,7 @@ namespace Components
 
   std::optional<std::string> Download::MapHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
-    static std::string mapNamePre;
-    static nlohmann::json jsonList;
+    nlohmann::json jsonList;
 
     if (!VerifyPassword(c, hm))
     {
@@ -818,16 +877,9 @@ namespace Components
     }
 
     const std::string mapName = Party::IsInUserMapLobby() ? (*Game::ui_mapname)->current.string : Maps::GetUserMap()->getName();
-    if (!Maps::GetUserMap()->isValid() && !Party::IsInUserMapLobby())
-    {
-      mapNamePre.clear();
-      jsonList = {};
-    }
-    else if (!mapName.empty() && mapName != mapNamePre)
+    if ((Maps::GetUserMap()->isValid() || Party::IsInUserMapLobby()) && !mapName.empty())
     {
       std::vector<nlohmann::json> fileList;
-
-      mapNamePre = mapName;
 
       const std::filesystem::path basePath = (*Game::fs_basepath)->current.string;
       const auto path = basePath / "usermaps" / mapName;
@@ -837,15 +889,15 @@ namespace Components
         const auto filename = std::format("{}\\{}{}", path.generic_string(), mapName, Maps::UserMapFiles[i]);
 
         std::unordered_map<std::string, nlohmann::json> file;
-        auto fileBuffer = Utils::IO::ReadFile(filename);
-        if (fileBuffer.empty())
+        const auto fileHash = HashFile(filename);
+        if (!fileHash)
         {
           continue;
         }
 
         file["name"] = mapName + Maps::UserMapFiles[i];
-        file["size"] = fileBuffer.size();
-        file["hash"] = Utils::Cryptography::SHA256::Compute(fileBuffer, true);
+        file["size"] = fileHash->size;
+        file["hash"] = fileHash->hash;
 
         fileList.emplace_back(file);
       }
