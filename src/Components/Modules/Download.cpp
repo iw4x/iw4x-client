@@ -651,6 +651,50 @@ namespace Components
     return true;
   }
 
+  // A file on its way to a client. The connection owns it through fn_data,
+  // which is null on every other connection.
+  //
+  struct FileTransfer
+  {
+    std::ifstream stream;
+    std::uint64_t remaining;
+  };
+
+  // Queue the next chunk once the previous one is out. Mongoose keeps
+  // everything we queue in memory until the client has received it, so
+  // queueing a whole iwd costs its size for each client downloading it.
+  //
+  static void SendNextChunk(mg_connection* c, FileTransfer* transfer)
+  {
+    // Only used by the mongoose thread.
+    //
+    static std::array<char, 64 * 1024> chunk;
+
+    if (c->send.len > 0 || c->is_closing || c->is_draining)
+    {
+      return;
+    }
+
+    const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(transfer->remaining, chunk.size()));
+
+    // If the file got shorter in the meantime, then we can't keep the
+    // Content-Length we promised. Hang up so that the download fails right
+    // away instead of waiting for the rest.
+    //
+    if (count > 0 && (!transfer->stream.read(chunk.data(), static_cast<std::streamsize>(count)) || !mg_send(c, chunk.data(), count)))
+    {
+      c->is_closing = TRUE;
+      return;
+    }
+
+    transfer->remaining -= count;
+
+    if (transfer->remaining == 0)
+    {
+      c->is_draining = TRUE;
+    }
+  }
+
   std::optional<std::string> Download::InfoHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
     if (!(*Game::sv_running)->current.enabled)
@@ -889,20 +933,36 @@ namespace Components
     const std::string fsGame = (*Game::fs_gameDirVar)->current.string;
     const auto path = std::format("{}\\{}{}", (*Game::fs_basepath)->current.string, isMap ? ""s : (fsGame + "\\"s), url);
 
-    std::string file;
-    if ((!isMap && fsGame.empty()) || !Utils::IO::ReadFile(path, &file))
+    auto transfer = std::make_unique<FileTransfer>();
+    std::streamoff size = -1;
+
+    if (isMap || !fsGame.empty())
+    {
+      transfer->stream.open(path, std::ios::binary | std::ios::ate);
+      if (transfer->stream.is_open())
+      {
+        size = transfer->stream.tellg();
+        transfer->stream.seekg(0, std::ios::beg);
+      }
+    }
+
+    if (size < 0)
     {
       ReplyError(c, 404);
+      return {};
     }
-    else
-    {
-      mg_printf(c, "%s", "HTTP/1.1 200 OK\r\n");
-      mg_printf(c, "%s", "Content-Type: application/octet-stream\r\n");
-      mg_printf(c, "Content-Length: %d\r\n", static_cast<int>(file.size()));
-      mg_printf(c, "%s", "Connection: close\r\n");
-      mg_printf(c, "%s", "\r\n");
-      mg_send(c, file.data(), file.size());
-    }
+
+    transfer->remaining = static_cast<std::uint64_t>(size);
+
+    mg_printf(c, "%s", "HTTP/1.1 200 OK\r\n");
+    mg_printf(c, "%s", "Content-Type: application/octet-stream\r\n");
+    mg_printf(c, "Content-Length: %llu\r\n", transfer->remaining);
+    mg_printf(c, "%s", "Connection: close\r\n");
+    mg_printf(c, "%s", "\r\n");
+
+    // EventHandler sends the file itself, starting once the header is out.
+    //
+    c->fn_data = transfer.release();
 
     return {};
   }
@@ -924,8 +984,23 @@ namespace Components
     return { out };
   }
 
-  void Download::EventHandler(mg_connection* c, const int ev, void* ev_data, [[maybe_unused]] void* fn_data)
+  void Download::EventHandler(mg_connection* c, const int ev, void* ev_data, void* fn_data)
   {
+    if (auto* transfer = static_cast<FileTransfer*>(fn_data))
+    {
+      if (ev == MG_EV_CLOSE)
+      {
+        c->fn_data = nullptr;
+        delete transfer;
+      }
+      else if (ev == MG_EV_WRITE || ev == MG_EV_POLL)
+      {
+        SendNextChunk(c, transfer);
+      }
+
+      return;
+    }
+
     using callback = std::function<std::optional<std::string>(mg_connection*, const mg_http_message*)>;
 
     static const auto handlers = []() -> std::unordered_map<std::string, callback>
@@ -941,7 +1016,11 @@ namespace Components
       return f;
     }();
 
-    if (ev != MG_EV_HTTP_MSG)
+    // A request without a length is only delivered once its connection closes.
+    // There is nobody left to reply to, and a transfer started now would
+    // never be freed.
+    //
+    if (ev != MG_EV_HTTP_MSG || c->is_closing)
     {
       return;
     }
@@ -971,6 +1050,14 @@ namespace Components
       mg_http_serve_opts opts{};
       opts.root_dir = BASEGAME "/html"; // Serve local dir
       mg_http_serve_dir(c, hm, &opts);
+    }
+
+    // The response isn't complete yet. Leave is_resp set so that mongoose
+    // doesn't handle another request on this connection in the meantime.
+    //
+    if (c->fn_data)
+    {
+      return;
     }
 
     c->is_resp = FALSE; // This is important, the lack of this line of code will make the server die (in-game)
@@ -1003,7 +1090,7 @@ namespace Components
 
         Events::OnNetworkInit([]() -> void
         {
-          const auto* nc = mg_http_listen(&Mgr, Utils::String::VA(":%hu", Network::GetPort()), &EventHandler, &Mgr);
+          const auto* nc = mg_http_listen(&Mgr, Utils::String::VA(":%hu", Network::GetPort()), &EventHandler, nullptr);
           if (!nc)
           {
             Logger::PrintError(Game::CON_CHANNEL_ERROR, "Failed to bind TCP socket, mod download won't work!\n");
