@@ -658,7 +658,14 @@ namespace Components
   {
     std::ifstream stream;
     std::uint64_t remaining;
+    std::uint64_t lastProgress; // When the client last took some of the data, in ms.
   };
+
+  // Mongoose has no timeout of its own, so a client that stops reading but
+  // stays connected would keep its transfer and the file open forever. Any
+  // progress counts, so this doesn't limit how slow a client can be.
+  //
+  constexpr std::uint64_t FILE_TRANSFER_TIMEOUT = 60 * 1000;
 
   // Queue the next chunk once the previous one is out. Mongoose keeps
   // everything we queue in memory until the client has received it, so
@@ -1005,6 +1012,7 @@ namespace Components
     }
 
     transfer->remaining = static_cast<std::uint64_t>(size);
+    transfer->lastProgress = mg_millis();
 
     mg_printf(c, "%s", "HTTP/1.1 200 OK\r\n");
     mg_printf(c, "%s", "Content-Type: application/octet-stream\r\n");
@@ -1045,8 +1053,19 @@ namespace Components
         c->fn_data = nullptr;
         delete transfer;
       }
-      else if (ev == MG_EV_WRITE || ev == MG_EV_POLL)
+      else if (ev == MG_EV_WRITE)
       {
+        transfer->lastProgress = mg_millis();
+        SendNextChunk(c, transfer);
+      }
+      else if (ev == MG_EV_POLL)
+      {
+        if (mg_millis() - transfer->lastProgress > FILE_TRANSFER_TIMEOUT)
+        {
+          c->is_closing = TRUE;
+          return;
+        }
+
         SendNextChunk(c, transfer);
       }
 
