@@ -36,6 +36,7 @@ namespace Components
     std::string challenge;
     std::string motd;
     DWORD joinTime;
+    DWORD askTime; // When we last sent getinfo.
     bool valid;
     bool downloadOnly;
     MatchType matchType;
@@ -123,6 +124,7 @@ namespace Components
     Container.valid = true;
     Container.awaitingPlaylist = false;
     Container.joinTime = Game::Sys_Milliseconds();
+    Container.askTime = Container.joinTime;
     Container.target = target;
     Container.challenge = Utils::Cryptography::Rand::GenerateChallenge();
     Container.downloadOnly = downloadOnly;
@@ -504,10 +506,24 @@ namespace Components
       {
         if (Container.valid)
         {
-          if ((Game::Sys_Milliseconds() - Container.joinTime) > 10'000)
+          const DWORD now = Game::Sys_Milliseconds();
+
+          if ((now - Container.joinTime) > 10'000)
           {
             Container.valid = false;
             ConnectError("Server connection timed out.");
+          }
+          else if ((now - Container.askTime) > 1'000)
+          {
+            // Ask again since either packet may get lost. It doesn't take a
+            // bad line for that: we don't read packets during vid_restart, so
+            // what others send in the meantime can fill the socket.
+            //
+            // Note that we keep the challenge. That is, an answer that is
+            // merely late still counts.
+            //
+            Container.askTime = now;
+            Network::SendCommand(Container.target, "getinfo", Container.challenge);
           }
         }
 
@@ -661,7 +677,11 @@ namespace Components
       // Handle connection
       if (Container.valid)
       {
-        if (Container.target == address)
+        // The answer may also be to what the server browser asked, or to what
+        // we asked before a vid_restart. Those have another challenge, so keep
+        // waiting for ours.
+        //
+        if (Container.target == address && info.get("challenge") == Container.challenge)
         {
           // Invalidate handler for future packets
           Container.valid = false;
@@ -686,11 +706,7 @@ namespace Components
             Download::SV_wwwBaseUrl.set("");
           }
 
-          if (info.get("challenge") != Container.challenge)
-          {
-            ConnectError("Invalid join response: Challenge mismatch.");
-          }
-          else if (securityLevel > Auth::GetSecurityLevel())
+          if (securityLevel > Auth::GetSecurityLevel())
           {
             Command::Execute("closemenu popup_reconnectingtoparty");
             Auth::IncreaseSecurityLevel(securityLevel, "reconnect");
