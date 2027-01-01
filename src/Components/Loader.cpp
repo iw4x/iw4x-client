@@ -45,6 +45,7 @@
 #include "Modules/Gamma.hpp"
 #include "Modules/HudElemStrings.hpp"
 #include "Modules/Huffman.hpp"
+#include "Modules/Language.hpp"
 #include "Modules/Lean.hpp"
 #include "Modules/Localization.hpp"
 #include "Modules/MapDump.hpp"
@@ -180,6 +181,7 @@ namespace Components
     Register(new Rumble());
     Register(new hud_elem_strings());
     Register(new Huffman());
+    Register(new Language());
     Register(new Lean());
     Register(new Localization());
     Register(new MapDump());

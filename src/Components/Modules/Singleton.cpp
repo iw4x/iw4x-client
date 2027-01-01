@@ -1,6 +1,7 @@
 #include "Singleton.hpp"
 #include "ConnectProtocol.hpp"
 #include "Console.hpp"
+#include "Language.hpp"
 
 #include <version.hpp>
 
@@ -31,6 +32,9 @@ namespace Components
     Console::FreeNativeConsole();
 
     if (Dedicated::IsEnabled()) return;
+
+    // A language switch starts us before the old game has exited.
+    Language::WaitForRestart();
 
     Mutex = CreateMutexA(nullptr, FALSE, "iw4x_mutex");
     FirstInstance = ((INVALID_HANDLE_VALUE != Mutex) && GetLastError() != ERROR_ALREADY_EXISTS);
