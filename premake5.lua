@@ -254,6 +254,7 @@ project "iw4x"
     "ksuser",
     "ntdll",
     "ole32",
+    "oleaut32",
     "rpcrt4",
     "setupapi",
     "shlwapi",

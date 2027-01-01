@@ -42,6 +42,7 @@
 #include "Modules/FastFiles.hpp"
 #include "Modules/Fonts.hpp"
 #include "Modules/ForceUAV.hpp"
+#include "Modules/Friends.hpp"
 #include "Modules/Gamma.hpp"
 #include "Modules/HudElemStrings.hpp"
 #include "Modules/Huffman.hpp"
@@ -63,6 +64,7 @@
 #include "Modules/PlayerMovement.hpp"
 #include "Modules/PlayerName.hpp"
 #include "Modules/Playlist.hpp"
+#include "Modules/PortMapping.hpp"
 #include "Modules/Profiler.hpp"
 #include "Modules/QuickPatch.hpp"
 #include "Modules/RawFiles.hpp"
@@ -176,6 +178,7 @@ namespace Components
     Register(new FileSystem());
     Register(new Fonts());
     Register(new ForceUAV());
+    Register(new Friends());
     Register(new Gamma());
     Register(new Rumble());
     Register(new hud_elem_strings());
@@ -199,6 +202,7 @@ namespace Components
     Register(new PlayerMovement());
     Register(new PlayerName());
     Register(new Playlist());
+    Register(new PortMapping());
     Register(new Profiler());
     Register(new QuickPatch());
     Register(new RawFiles());

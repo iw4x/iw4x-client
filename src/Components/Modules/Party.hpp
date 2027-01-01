@@ -9,6 +9,17 @@ namespace Components
 
     static Network::Address Target();
     static void Connect(Network::Address target, bool downloadOnly = false);
+
+    // As above, but keep the address to ourselves: it belongs to a friend's
+    // home connection rather than to a server, so we neither pass it on to
+    // other players nor show it on Discord.
+    //
+    static void ConnectPrivately(Network::Address target);
+
+    // Return true if the target is one that we connected to privately.
+    //
+    static bool IsTargetPrivate();
+
     static const char* GetLobbyInfo(SteamID lobby, const std::string& key);
     static void RemoveLobby(SteamID lobby);
 
@@ -29,6 +40,7 @@ namespace Components
 
   private:
     static std::map<std::uint64_t, Network::Address> LobbyMap;
+    static Network::Address PrivateTarget;
 
     static Dvar::Var PartyEnable;
     static Dvar::Var ServerVersion;

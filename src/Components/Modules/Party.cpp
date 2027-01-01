@@ -49,6 +49,7 @@ namespace Components
 
   static JoinContainer Container;
   std::map<std::uint64_t, Network::Address> Party::LobbyMap;
+  Network::Address Party::PrivateTarget;
 
   Dvar::Var Party::PartyEnable;
   Dvar::Var Party::ServerVersion;
@@ -118,7 +119,10 @@ namespace Components
       return;
     }
 
-    Node::Add(target);
+    if (!PrivateTarget.isValid() || target != PrivateTarget)
+    {
+      Node::Add(target);
+    }
 
     Container.valid = true;
     Container.awaitingPlaylist = false;
@@ -130,6 +134,17 @@ namespace Components
     Network::SendCommand(Container.target, "getinfo", Container.challenge);
 
     Command::Execute("openmenu popup_reconnectingtoparty");
+  }
+
+  void Party::ConnectPrivately(Network::Address target)
+  {
+    PrivateTarget = target;
+    Connect(target);
+  }
+
+  bool Party::IsTargetPrivate()
+  {
+    return PrivateTarget.isValid() && Container.target == PrivateTarget;
   }
 
   const char* Party::GetLobbyInfo(SteamID lobby, const std::string& key)
@@ -633,6 +648,16 @@ namespace Components
         {
           // Public party
           info.set("matchtype", std::to_string(JoinContainer::MatchType::PARTY_LOBBY));
+        }
+        else if (Dvar::Var("sv_running").get<bool>())
+        {
+          // Private party whose match has started
+          //
+          // There is no lobby left to join at this point. If someone tries
+          // to anyway, then the match ends for the host. So have them
+          // connect to the match itself.
+          //
+          info.set("matchtype", std::to_string(JoinContainer::MatchType::DEDICATED_MATCH));
         }
         else
         {

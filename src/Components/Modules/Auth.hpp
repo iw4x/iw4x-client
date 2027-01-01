@@ -26,6 +26,12 @@ namespace Components
     static unsigned __int64 GetKeyHash();
     static unsigned __int64 GetKeyHash(const std::string& key);
 
+    // Return the public key that our GUID is derived from, and sign the
+    // message (which has to be a hash) with its private key.
+    //
+    static std::string GetPublicKey();
+    static std::string Sign(const std::string& message);
+
     static uint32_t GetSecurityLevel();
     static void IncreaseSecurityLevel(uint32_t level, const std::string& command = {});
 
