@@ -347,6 +347,14 @@ namespace Components
     return Game::Dvar_RegisterInt(dvarName, value, min, 1000, flags | Game::DVAR_ARCHIVE, description);
   }
 
+  const Game::dvar_t* Dvar::Dvar_RegisterMaxPackets(const char* dvarName, int value, int min, int max, std::uint16_t flags, const char* description)
+  {
+    // Archive cl_maxpackets, which the game registers without any flags, so
+    // that the rate picked in the network options survives a restart.
+    //
+    return Game::Dvar_RegisterInt(dvarName, value, min, max, flags | Game::DVAR_ARCHIVE, description);
+  }
+
   const Game::dvar_t* Dvar::Dvar_RegisterFov(const char* dvarName, float value, float min, float /*max*/, std::uint16_t flags, const char* description)
   {
     // Register cg_fov with the maximum of 160 that x86 gives it.
@@ -566,6 +574,10 @@ namespace Components
     Utils::Hook(0x1400D77C3, Dvar_RegisterDrawFps, HOOK_CALL).install()->quick();
 
     Utils::Hook(0x1400FB284, Dvar_RegisterAngleSpeedKey, HOOK_CALL).install()->quick();
+
+    // set flags of cl_maxpackets to archive (see Dvar_RegisterMaxPackets())
+    //
+    Utils::Hook(0x1400FB2EC, Dvar_RegisterMaxPackets, HOOK_CALL).install()->quick();
 
     // un-cheat camera_thirdPersonCrosshairOffset and add archive flags
     Utils::Hook::Xor<std::uint8_t>(0x14008B3E1, Game::DVAR_CHEAT | Game::DVAR_ARCHIVE);
