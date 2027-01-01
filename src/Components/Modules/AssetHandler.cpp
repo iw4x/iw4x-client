@@ -223,6 +223,18 @@ namespace Components
     case Game::ASSET_TYPE_IMAGE:
       return FastFiles::IsOurZone(zone);
 
+    // Let our zones replace stock weapons. This is how iw4/patch_mp fixes
+    // the stock variants whose attachments don't do what they should (the
+    // M240's FMJ without penetration, say).
+    //
+    // Note that our patch_mp loads after common_mp and with the same flags,
+    // in which case DB_AddXAsset() drops the new weapon altogether rather
+    // than chaining it behind. Stock patch_mp gets away with it since it
+    // loads with other flags.
+    //
+    case Game::ASSET_TYPE_WEAPON:
+      return FastFiles::IsOurZone(zone);
+
     // Let iw4/code_post_gfx_mp replace IW4's mp/playerdata.def with ours.
     //
     // We use 15 custom classes (see StructuredData), but IW4's def only has
