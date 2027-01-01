@@ -10,6 +10,7 @@ namespace Components
     using ClientCallback = std::vector<std::function<void(int clientNum)>>;
     using ClientCmdCallback = std::vector<std::function<void(Game::usercmd_s* cmd)>>;
     using CLDisconnectCallback = std::vector<std::function<void(bool wasConnected)>>;
+    using ZoneCallback = std::vector<std::function<void(unsigned int zoneIndex)>>;
 
     Events();
 
@@ -53,6 +54,10 @@ namespace Components
     // DB_PostLoadXZone(), which may be the render thread.
     static void AfterDatabaseLoaded(const std::function<void()>& callback);
 
+    // Client & Server (triggered each time the database is about to unload a
+    // zone, while its assets are still in place).
+    static void OnZoneUnload(const std::function<void(unsigned int zoneIndex)>& callback);
+
   private:
     static Utils::Concurrency::Container<ClientCallback> ClientDisconnectTasks_;
     static Utils::Concurrency::Container<ClientConnectCallback> ClientConnectTasks_;
@@ -66,6 +71,7 @@ namespace Components
     static Utils::Concurrency::Container<Callback> UIInitTasks_;
     static Utils::Concurrency::Container<Callback> DatabaseLoadedTasks_;
     static Utils::Concurrency::Container<CLDisconnectCallback> CL_DisconnectedTask_;
+    static Utils::Concurrency::Container<ZoneCallback> ZoneUnloadTasks_;
 
     // For speed this one does not use concurrency container. Be careful
     static ClientCmdCallback ClientCmdButtonsTasks_;
@@ -73,6 +79,7 @@ namespace Components
 
     static void (*CL_Disconnect_Original)(int localClientNum);
     static void (*NET_Config_Original)(int enableNetworking);
+    static void (*DB_UnloadXZone_Original)(unsigned int zoneIndex, bool createDefault);
 
     static void ClientDisconnect_Hk(int clientNum);
     static void SV_UserinfoChanged_Hk(Game::client_s* cl);
@@ -89,6 +96,7 @@ namespace Components
     static void NET_Config_Hk(int enableNetworking);
     static void UI_Init_Hk(int localClientNum);
     static void Sys_DatabaseCompleted2_Hk();
+    static void DB_UnloadXZone_Hk(unsigned int zoneIndex, bool createDefault);
 
     static int CL_InitCGame_Hk();
   };

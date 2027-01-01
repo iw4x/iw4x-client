@@ -15,10 +15,12 @@ namespace Components
   Utils::Concurrency::Container<Events::Callback> Events::CGameInitTasks_;
   Utils::Concurrency::Container<Events::Callback> Events::UIInitTasks_;
   Utils::Concurrency::Container<Events::Callback> Events::DatabaseLoadedTasks_;
+  Utils::Concurrency::Container<Events::ZoneCallback> Events::ZoneUnloadTasks_;
 
   Events::ClientCmdCallback Events::ClientCmdButtonsTasks_;
   Events::ClientCmdCallback Events::ClientKeyMoveTasks_;
 
+  void (*Events::DB_UnloadXZone_Original)(unsigned int zoneIndex, bool createDefault);
   void (*Events::CL_Disconnect_Original)(int localClientNum);
   void (*Events::NET_Config_Original)(int enableNetworking);
 
@@ -81,6 +83,14 @@ namespace Components
   void Events::AfterDatabaseLoaded(const std::function<void()>& callback)
   {
     DatabaseLoadedTasks_.access([&callback](Callback& tasks)
+    {
+      tasks.emplace_back(callback);
+    });
+  }
+
+  void Events::OnZoneUnload(const std::function<void(unsigned int zoneIndex)>& callback)
+  {
+    ZoneUnloadTasks_.access([&callback](ZoneCallback& tasks)
     {
       tasks.emplace_back(callback);
     });
@@ -348,6 +358,19 @@ namespace Components
     });
   }
 
+  void Events::DB_UnloadXZone_Hk(unsigned int zoneIndex, bool createDefault)
+  {
+    ZoneUnloadTasks_.access([zoneIndex](ZoneCallback& tasks)
+    {
+      for (const auto& func : tasks)
+      {
+        func(zoneIndex);
+      }
+    });
+
+    DB_UnloadXZone_Original(zoneIndex, createDefault);
+  }
+
   Events::Events()
   {
     // Note that x64 also inlines SV_FreeClient() into one of its callers, so
@@ -394,5 +417,7 @@ namespace Components
     // CL_Disconnect_Hk()), but it seems to be the simplest option.
     //
     CL_Disconnect_Original = Utils::Hook::Detour(0x1400F8E00, 6, &CL_Disconnect_Hk);
+
+    DB_UnloadXZone_Original = Utils::Hook::Detour(0x14012FD80, 5, &DB_UnloadXZone_Hk);
   }
 }
