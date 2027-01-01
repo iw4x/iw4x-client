@@ -517,6 +517,165 @@ namespace Components::IW3
       return false;
     }
 
+    bool
+    texcoord_input (const unsigned int* program,
+                    const Program& p,
+                    unsigned int token)
+    {
+      for (const auto& in: p.instructions)
+      {
+        if (in.opcode != dcl_opcode || in.length != 2)
+          continue;
+
+        unsigned int usage (program[in.offset + 1]);
+        unsigned int reg (program[in.offset + 2]);
+
+        if (RegisterType (reg) == input_register &&
+            RegisterNumber (reg) == RegisterNumber (token))
+          return (usage & 0x1F) == texcoord_usage;
+      }
+
+      return false;
+    }
+
+    // Return the fog factor operand if the instruction scales a colour by
+    // the fog factor interpolated from the vertex shader, that is, has the
+    // form mul D, X, vN.w (in either order).
+    //
+    std::optional<unsigned int>
+    fog_scale (const unsigned int* program,
+               const Program& p,
+               const Instruction& in)
+    {
+      if (in.opcode != mul_opcode || in.length != 3)
+        return std::nullopt;
+
+      for (std::size_t i (2); i != 4; ++i)
+      {
+        unsigned int t (program[in.offset + i]);
+        unsigned int s ((t >> swizzle_shift) & 0xFF);
+
+        if (RegisterType (t) == input_register &&
+            s % 0x55 == 0 &&
+            (t & modifier_mask) == 0 &&
+            (t & relative_bit) == 0 &&
+            texcoord_input (program, p, t))
+          return t;
+      }
+
+      return std::nullopt;
+    }
+
+    // The fog pass of a multiply material adds the fog its first pass
+    // multiplied away:
+    //
+    //   mad  W.xyz, C, -A, A     // W = 1 - M, M = lerp (1, C, A)
+    //   mul  T.xyz, W, vN.w      // T = f * W
+    //   mul  oC0.xyz, F, T       // f * F * (1 - M)
+    //
+    // Which on top of the first pass gives D * M + f * F * (1 - M), that
+    // is, the surface behind multiplied by M with the fog mixed in as the
+    // first pass left it. IW3 computes the same in gamma space, and the
+    // first pass of such a material (which is blended the IW3 way) already
+    // multiplies by the encoded M. So we redo the fog term in gamma space
+    // with the same encoded M, and decode the result.
+    //
+    // Note that W is gone by the time the colour is written so we recover
+    // it from T, guarding against a zero factor (in which case there is no
+    // fog to add anyway).
+    //
+    Result
+    add_gamma_fog (const unsigned int* program,
+                   std::size_t size,
+                   const Program& p,
+                   std::size_t out,
+                   unsigned int scaled,
+                   unsigned int fog,
+                   unsigned int factor)
+    {
+      Result r;
+
+      const Instruction& o (p.instructions[out]);
+      unsigned int target (program[o.offset + 1]);
+      std::vector<unsigned int> to (components (WriteMask (target)));
+
+      if (to.size () != 3)
+      {
+        r.error = "adds the fog to other than three components";
+        return r;
+      }
+
+      if ((target & modifier_mask) != 0 || (fog & relative_bit) != 0)
+      {
+        r.error = "adds the fog with a shift or relative addressing";
+        return r;
+      }
+
+      register_set g;
+      if (auto e = allocate (program, p, g))
+      {
+        r.error = *e;
+        return r;
+      }
+
+      unsigned int gs (g.t[0]), gf (g.t[1]), u (g.t[2]), v (g.t[3]), w (g.t[4]);
+      unsigned int al (g.t[5]);
+
+      auto one_minus = [&g] (std::vector<unsigned int>& s, unsigned int x)
+      {
+        s.insert (s.end (), {Op (add_opcode, 3), rgb (x),
+                             source (temp_register, x, swizzle_xyzw, true),
+                             source (const_register, g.ca, replicate (1))});
+        s.insert (s.end (), {Op (add_opcode, 3), rgb (x), all (x),
+                             source (const_register, g.ca, replicate (2))});
+      };
+
+      std::vector<unsigned int> seq;
+
+      seq.insert (seq.end (), {Op (max_opcode, 3),
+                               destination (temp_register, al, 0x1),
+                               factor,
+                               source (const_register, g.cc, replicate (3))});
+      seq.insert (seq.end (), {Op (rcp_opcode, 2),
+                               destination (temp_register, al, 0x1),
+                               source (temp_register, al, replicate (0))});
+      seq.insert (seq.end (), {Op (mul_opcode, 3), rgb (gs),
+                               gather (scaled, to),
+                               source (temp_register, al, replicate (0))});
+
+      one_minus (seq, gs);
+      encode_srgb (seq, g, gs, u, v, w);
+      one_minus (seq, gs);
+
+      seq.insert (seq.end (), {Op (mul_opcode, 3), rgb (gs), all (gs), factor});
+      seq.insert (seq.end (), {Op (mov_opcode, 2), rgb (gf), gather (fog, to)});
+
+      encode_srgb (seq, g, gf, u, v, w);
+
+      seq.insert (seq.end (), {Op (mul_opcode, 3), rgb (gs), all (gs), all (gf)});
+
+      decode_srgb (seq, g, gs, target, scatter (to), u, v, w);
+
+      std::vector<unsigned int> defs (definitions (g));
+      std::vector<unsigned int> q;
+      q.reserve (size + defs.size () + seq.size ());
+
+      q.insert (q.end (), program, program + p.first);
+      q.insert (q.end (), defs.begin (), defs.end ());
+      q.insert (q.end (), program + p.first, program + o.offset);
+      q.insert (q.end (), seq.begin (), seq.end ());
+      q.insert (q.end (), program + o.offset + 1 + o.length, program + p.end);
+      q.push_back (end_token);
+
+      if (q.size () > 0xFFFF)
+      {
+        r.error = "would be too long";
+        return r;
+      }
+
+      r.program = std::move (q);
+      return r;
+    }
   }
 
   Result
@@ -584,6 +743,42 @@ namespace Components::IW3
 
     if (mix == ins.size ())
     {
+      const Instruction& o (ins[out]);
+
+      if (o.opcode == mul_opcode && o.length == 3)
+      {
+        for (std::size_t s (2); s != 4; ++s)
+        {
+          unsigned int t (program[o.offset + s]);
+
+          if (RegisterType (t) != temp_register ||
+              (t & modifier_mask) != 0 ||
+              (t & relative_bit) != 0)
+            continue;
+
+          unsigned int used (0);
+
+          for (unsigned int c: components (WriteMask (program[o.offset + 1])))
+            used |= 1u << ((t >> (swizzle_shift + 2 * c)) & 0x3);
+
+          for (std::size_t k (out); k != 0; --k)
+          {
+            unsigned int m (writes (program, ins[k - 1], temp_register, RegisterNumber (t)));
+
+            if (m == 0)
+              continue;
+
+            if ((m & used) != used)
+              break;
+
+            if (auto f = fog_scale (program, p, ins[k - 1]))
+              return add_gamma_fog (program, size, p, out, t, program[o.offset + 5 - s], *f);
+
+            break;
+          }
+        }
+      }
+
       r.error = "doesn't end its colour calculation with a fog mix";
       return r;
     }
@@ -610,30 +805,11 @@ namespace Components::IW3
       return r;
     }
 
+    if (!texcoord_input (program, p, factor))
     {
-      bool texcoord (false);
-
-      for (const auto& in: ins)
-      {
-        if (in.opcode != dcl_opcode || in.length != 2)
-          continue;
-
-        unsigned int usage (program[in.offset + 1]);
-        unsigned int reg (program[in.offset + 2]);
-
-        if (RegisterType (reg) == input_register && RegisterNumber (reg) == RegisterNumber (factor))
-        {
-          texcoord = (usage & 0x1F) == texcoord_usage;
-          break;
-        }
-      }
-
-      if (!texcoord)
-      {
-        r.error = "mixes in the fog with a factor that isn't interpolated "
-                  "from the vertex shader";
-        return r;
-      }
+      r.error = "mixes in the fog with a factor that isn't interpolated "
+                "from the vertex shader";
+      return r;
     }
 
     std::optional<alpha_source> alpha (find_alpha (program, p));
