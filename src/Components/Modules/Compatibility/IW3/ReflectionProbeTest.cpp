@@ -126,7 +126,7 @@ namespace Components::IW3
         c.push_back (w);
       }
 
-      p.push_back (Shader::comment_opcode | (static_cast<unsigned int> (c.size ()) << 16));
+      p.push_back (Common::Shader::comment_opcode | (static_cast<unsigned int> (c.size ()) << 16));
       p.insert (p.end (), c.begin (), c.end ());
 
       p.insert (p.end (),
@@ -143,7 +143,7 @@ namespace Components::IW3
                 {
                   0x03000005, 0x80070000, 0x80E40000, 0x80E40000,
                   0x02000001, 0x800F0800, 0x80E40000,
-                  Shader::end_token
+                  Common::Shader::end_token
                 });
 
       return p;
@@ -460,7 +460,7 @@ namespace Components::IW3
           return std::nullopt;
 
         std::vector<unsigned int> native (pixel_shader ({}));
-        Shader::Result patched (DecodeReflectionProbe (native.data (), native.size (), decode));
+        Common::Shader::Result patched (DecodeReflectionProbe (native.data (), native.size (), decode));
 
         if (!patched.program)
         {

@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace Components::IW3::Shader
+namespace Components::Common::Shader
 {
   namespace
   {

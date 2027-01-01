@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Shader.hpp"
+#include "Components/Modules/Compatibility/Common/Shader.hpp"
 
 namespace Components::IW3
 {
@@ -13,7 +13,7 @@ namespace Components::IW3
   ProbeDecode
   ProbeDecodeFor (std::string_view shader);
 
-  Shader::Result
+  Common::Shader::Result
   DecodeReflectionProbe (const unsigned int* program, std::size_t size, ProbeDecode decode);
 
   void

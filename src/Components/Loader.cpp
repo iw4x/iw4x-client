@@ -77,6 +77,7 @@
 #include "Modules/ServerList.hpp"
 #include "Modules/Session.hpp"
 #include "Modules/Compatibility/IW3/SkinTechnique.hpp"
+#include "Modules/Compatibility/Common/World.hpp"
 #include "Modules/Compatibility/IW3/World.hpp"
 #include "Modules/Compatibility/IW3/MaterialSort.hpp"
 #include "Modules/Compatibility/IW3/Script.hpp"
@@ -209,6 +210,7 @@ namespace Components
     Register(new ServerList());
     Register(new Session());
     Register(new IW3::SkinTechnique());
+    Register(new Common::World());
     Register(new IW3::World());
     Register(new IW3::MaterialSort());
     Register(new IW3::Script());

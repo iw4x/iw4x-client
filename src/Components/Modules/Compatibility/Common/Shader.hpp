@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace Components::IW3::Shader
+namespace Components::Common::Shader
 {
   constexpr unsigned int end_token = 0x0000FFFF;
   constexpr unsigned int ctab = 0x42415443;
