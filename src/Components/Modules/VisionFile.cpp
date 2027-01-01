@@ -1,5 +1,7 @@
 #include "VisionFile.hpp"
 
+#include "Compatibility/IW5/Saturation.hpp"
+
 namespace Components
 {
   std::vector<std::string> VisionFile::DvarExceptions =
@@ -56,6 +58,7 @@ namespace Components
     assert(settings);
 
     bool wasRead[21]{};
+    std::optional<float> heroSaturation;
     Game::Com_BeginParseSession(filename);
 
     while (true)
@@ -65,6 +68,20 @@ namespace Components
       if (!*token)
       {
         break;
+      }
+
+      // IW5 has a separate saturation value for the hero lighting which
+      // we cannot store in the IW4 vision settings (there is no
+      // corresponding member in the structure). Our IW5 saturation
+      // component maintains this value separately, so intercept it here
+      // before the usual vision settings parsing machinery gets to it.
+      //
+      // @@ We should probably move this bit to the compatibility component.
+      //
+      if (!_stricmp(token, "r_filmHeroSaturation"))
+      {
+        heroSaturation = std::strtof(Game::Com_ParseOnLine(&buffer), nullptr);
+        continue;
       }
 
       auto found = false;
@@ -103,6 +120,7 @@ namespace Components
     }
 
     Game::Com_EndParseSession();
+    IW5::Saturation::Parse(*settings, heroSaturation);
     return true;
   }
 

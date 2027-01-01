@@ -80,6 +80,9 @@
 #include "Modules/Compatibility/Common/World.hpp"
 #include "Modules/Compatibility/IW3/World.hpp"
 #include "Modules/Compatibility/IW3/MaterialSort.hpp"
+#include "Modules/Compatibility/IW5/Saturation.hpp"
+#include "Modules/Compatibility/IW5/DynamicSpecular.hpp"
+#include "Modules/Compatibility/IW5/Thermal.hpp"
 #include "Modules/Compatibility/IW3/Script.hpp"
 #include "Modules/SlowMotion.hpp"
 #include "Modules/StartupMessages.hpp"
@@ -213,6 +216,9 @@ namespace Components
     Register(new Common::World());
     Register(new IW3::World());
     Register(new IW3::MaterialSort());
+    Register(new IW5::Saturation());
+    Register(new IW5::DynamicSpecular());
+    Register(new IW5::Thermal());
     Register(new IW3::Script());
     Register(new SlowMotion());
     Register(new Sound());
