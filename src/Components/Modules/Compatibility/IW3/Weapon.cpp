@@ -38,7 +38,7 @@ namespace Components::IW3
 
     static_assert (offsetof (Game::gentity_s, s.weapon) == 0xCC);
 
-    RecordCache<const Game::WeaponDef*, std::optional<WeaponRecord>> records;
+    Common::RecordCache<const Game::WeaponDef*, std::optional<WeaponRecord>> records;
 
     std::mutex reported_mutex;
     std::unordered_set<const Game::WeaponDef*> reported_missile_fire;
@@ -82,7 +82,7 @@ namespace Components::IW3
         return std::nullopt;
 
       std::string file (std::format ("{}{}", WeaponRecord::prefix, name));
-      std::optional<std::string> text (FindRawFile (file));
+      std::optional<std::string> text (Common::FindRawFile (file));
 
       if (!text)
         return std::nullopt;
@@ -118,7 +118,7 @@ namespace Components::IW3
       std::string_view weapon (name.substr (WeaponRecord::prefix.size ()));
       WeaponRecord r;
 
-      if (auto e = WeaponRecord::Parse (ReadRawFile (rawfile), r))
+      if (auto e = WeaponRecord::Parse (Common::ReadRawFile (rawfile), r))
         return std::format ("weapon {} has an invalid compatibility record {}: {}", weapon, name, *e);
 
       if (!r.unsupported_gameplay.empty ())

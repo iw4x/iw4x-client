@@ -51,7 +51,7 @@ namespace Components::IW3
     unplayable (std::string_view map)
     {
       std::string file (std::format ("{}{}", ScriptRecord::prefix, map));
-      std::optional<std::string> text (FindRawFile (file));
+      std::optional<std::string> text (Common::FindRawFile (file));
 
       if (!text)
         return std::nullopt;

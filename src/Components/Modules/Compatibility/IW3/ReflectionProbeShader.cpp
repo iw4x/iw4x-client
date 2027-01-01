@@ -2,7 +2,7 @@
 
 namespace Components::IW3
 {
-  using namespace Shader;
+  using namespace Common::Shader;
 
   namespace
   {

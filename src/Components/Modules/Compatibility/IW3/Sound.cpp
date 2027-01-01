@@ -27,7 +27,7 @@ namespace Components::IW3
     constexpr float xaudio2_minimum_ratio = 1.0f / 1024.0f;
     constexpr float maximum_ratio = 2.0f;
 
-    RecordCache<const Game::snd_alias_t*, bool> pitches;
+    Common::RecordCache<const Game::snd_alias_t*, bool> pitches;
 
     template <typename T>
       requires std::is_trivially_copyable_v<T>
@@ -55,7 +55,7 @@ namespace Components::IW3
     load_pitch (const Game::snd_alias_t& alias)
     {
       std::string file (std::format ("{}{}", SoundRecord::prefix, alias.aliasName));
-      std::optional<std::string> text (FindRawFile (file));
+      std::optional<std::string> text (Common::FindRawFile (file));
 
       if (!text)
         return false;

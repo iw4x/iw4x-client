@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Shader.hpp"
+#include "Components/Modules/Compatibility/Common/Shader.hpp"
 
 namespace Components::IW3
 {
-  Shader::Result
+  Common::Shader::Result
   MixGammaFog (const unsigned int* program, std::size_t size);
 
-  Shader::Result
+  Common::Shader::Result
   EncodeGammaOutput (const unsigned int* program, std::size_t size);
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Record.hpp"
+#include "Components/Modules/Compatibility/Common/Record.hpp"
 
 namespace Components::IW3
 {

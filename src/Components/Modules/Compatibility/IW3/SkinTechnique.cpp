@@ -1,5 +1,5 @@
 #include "SkinTechnique.hpp"
-#include "Shader.hpp"
+#include "Components/Modules/Compatibility/Common/Shader.hpp"
 
 #include "Components/Modules/AssetHandler.hpp"
 #include "Components/Modules/FastFiles.hpp"
@@ -8,7 +8,7 @@
 
 namespace Components::IW3
 {
-  using namespace Shader;
+  using namespace Common::Shader;
 
   namespace
   {

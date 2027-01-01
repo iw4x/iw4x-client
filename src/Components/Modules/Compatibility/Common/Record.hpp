@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace Components::IW3
+namespace Components::Common
 {
   struct RecordLine
   {
@@ -37,6 +37,11 @@ namespace Components::IW3
               std::string_view header,
               std::initializer_list<std::string_view> sides,
               std::vector<RecordLine>& lines);
+
+  void
+  KeepUnsupported (const RecordLine& line,
+                   std::vector<std::string>& gameplay,
+                   std::vector<std::string>& renderer);
 
   std::optional<std::string>
   FindRawFile (const std::string& name);
