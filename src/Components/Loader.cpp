@@ -83,6 +83,7 @@
 #include "Modules/Compatibility/IW5/Saturation.hpp"
 #include "Modules/Compatibility/IW5/DynamicSpecular.hpp"
 #include "Modules/Compatibility/IW5/Thermal.hpp"
+#include "Modules/Compatibility/IW5/World.hpp"
 #include "Modules/Compatibility/IW3/Script.hpp"
 #include "Modules/SlowMotion.hpp"
 #include "Modules/StartupMessages.hpp"
@@ -219,6 +220,7 @@ namespace Components
     Register(new IW5::Saturation());
     Register(new IW5::DynamicSpecular());
     Register(new IW5::Thermal());
+    Register(new IW5::World());
     Register(new IW3::Script());
     Register(new SlowMotion());
     Register(new Sound());
