@@ -898,6 +898,62 @@ namespace Components
     Game::PM_Weapon(pm, pml);
   }
 
+  // There is a fairly rare case where the client fires a shot which the
+  // server never registers. This can happen when firing with the
+  // use/reload button held down, with the client and the server ending
+  // up with different values for PWF_USE_RELOAD.
+  //
+  void Weapon::CG_Pmove_stub(Game::pmove_s* pm)
+  {
+    Utils::Hook::Call<void(Game::pmove_s*)>(0x140094280)(pm); // Pmove
+
+    // See if the use/reload button was pressed in this command. Note
+    // that we are only interested in the transition from released to
+    // pressed here. Subsequent commands with the button held down
+    // belong to the same button press.
+    //
+    const auto pressed = (pm->cmd.buttons & Game::CMD_BUTTON_USE_RELOAD) != 0 &&
+      (pm->oldcmd.buttons & Game::CMD_BUTTON_USE_RELOAD) == 0;
+
+    if (!pressed)
+      return;
+
+    auto* ps = pm->ps;
+
+    // Bail out if we are mantling or sprinting since a reload request
+    // made in either of these movement states is subject to its own
+    // handling in Pmove. We want to leave the resulting weapon flags
+    // alone in this case.
+    //
+    if ((ps->pm_flags & (Game::PMF_MANTLE | Game::PMF_SPRINTING)) != 0)
+      return;
+
+    // The same applies to offhand weapons. The right-hand weapon state
+    // can represent an offhand operation at this point, during which
+    // setting the reload flag would interfere with the weapon state
+    // machine.
+    //
+    const auto state = ps->weapState[Game::WEAPON_HAND_RIGHT].weaponState;
+
+    if (state >= Game::WEAPON_OFFHAND_INIT && state <= Game::WEAPON_OFFHAND_DETONATE)
+      return;
+
+    // Note that the use/reload button serves two purposes. If the player
+    // is looking at a usable entity, the button press may be intended
+    // for that entity. Let the existing use handling decide what to do
+    // with it.
+    //
+    if (ps->cursorHint != 0 && ps->cursorHintEntIndex != static_cast<int>(Game::ENTITYNUM_NONE))
+      return;
+
+    // At this point we have a new use/reload button press in a state in
+    // which we expect it to be treated as a reload request. Record it in
+    // the predicted player state so that the subsequent weapon
+    // simulation sees the same flag as on the server.
+    //
+    ps->weapCommon.weapFlags |= Game::PWF_USE_RELOAD;
+  }
+
   Weapon::Weapon()
   {
     // Weapon.asm has its own copy of this offset.
@@ -948,6 +1004,8 @@ namespace Components
     Utils::Hook(0x140094B86, PM_Weapon_stub, HOOK_CALL).install()->quick(); // PmoveSingle
     Utils::Hook(0x140094DAA, PM_Weapon_stub, HOOK_CALL).install()->quick(); // ^
     Utils::Hook(0x140095172, PM_Weapon_stub, HOOK_CALL).install()->quick(); // ^
+
+    Utils::Hook(0x1400E27B9, CG_Pmove_stub, HOOK_CALL).install()->quick(); // CG_PredictPlayerState
 
     // Note that on x86 we also clear the weapons independently of fs_game,
     // freeing the ones loaded from raw files. x64 has no such weapons to free
