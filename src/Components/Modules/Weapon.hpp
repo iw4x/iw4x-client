@@ -74,5 +74,6 @@ namespace Components
     static void AddScriptMethods();
 
     static void PM_Weapon_stub(Game::pmove_s* pm, Game::pml_t* pml);
+    static void CG_Pmove_stub(Game::pmove_s* pm);
   };
 }
