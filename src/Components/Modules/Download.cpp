@@ -651,6 +651,120 @@ namespace Components
     return true;
   }
 
+  // A file on its way to a client. The connection owns it through fn_data,
+  // which is null on every other connection.
+  //
+  struct FileTransfer
+  {
+    std::ifstream stream;
+    std::uint64_t remaining;
+    std::uint64_t lastProgress; // When the client last took some of the data, in ms.
+  };
+
+  // Mongoose has no timeout of its own, so a client that stops reading but
+  // stays connected would keep its transfer and the file open forever. Any
+  // progress counts, so this doesn't limit how slow a client can be.
+  //
+  constexpr std::uint64_t FILE_TRANSFER_TIMEOUT = 60 * 1000;
+
+  // Queue the next chunk once the previous one is out. Mongoose keeps
+  // everything we queue in memory until the client has received it, so
+  // queueing a whole iwd costs its size for each client downloading it.
+  //
+  static void SendNextChunk(mg_connection* c, FileTransfer* transfer)
+  {
+    // Only used by the mongoose thread.
+    //
+    static std::array<char, 64 * 1024> chunk;
+
+    if (c->send.len > 0 || c->is_closing || c->is_draining)
+    {
+      return;
+    }
+
+    const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(transfer->remaining, chunk.size()));
+
+    // If the file got shorter in the meantime, then we can't keep the
+    // Content-Length we promised. Hang up so that the download fails right
+    // away instead of waiting for the rest.
+    //
+    if (count > 0 && (!transfer->stream.read(chunk.data(), static_cast<std::streamsize>(count)) || !mg_send(c, chunk.data(), count)))
+    {
+      c->is_closing = TRUE;
+      return;
+    }
+
+    transfer->remaining -= count;
+
+    if (transfer->remaining == 0)
+    {
+      c->is_draining = TRUE;
+    }
+  }
+
+  struct FileHash
+  {
+    std::uint64_t size;
+    std::string hash;
+  };
+
+  // Return the size and hash of a file, or nullopt if it's missing or empty.
+  //
+  // Hashing the mod takes a while and every client that needs a file asks for
+  // it, so we reuse a hash for as long as the file's size and modification
+  // time stay the same. That way a file replaced on a running server is still
+  // picked up by the next request.
+  //
+  static std::optional<FileHash> HashFile(const std::filesystem::path& path)
+  {
+    struct CacheEntry
+    {
+      std::uintmax_t size;
+      std::filesystem::file_time_type time;
+      FileHash hash;
+    };
+
+    // Only used by the mongoose thread.
+    //
+    static std::unordered_map<std::string, CacheEntry> cache;
+
+    std::error_code error;
+
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size == 0)
+    {
+      return {};
+    }
+
+    const auto time = std::filesystem::last_write_time(path, error);
+    if (error)
+    {
+      return {};
+    }
+
+    const auto key = path.generic_string();
+    const auto entry = cache.find(key);
+    if (entry != cache.end() && entry->second.size == size && entry->second.time == time)
+    {
+      return entry->second.hash;
+    }
+
+    FileHash result{ size, Utils::Cryptography::SHA256::ComputeFile(key, true) };
+    if (result.hash.empty())
+    {
+      return {};
+    }
+
+    // Don't keep the hash of a file that changed while we were reading it.
+    //
+    if (std::filesystem::file_size(path, error) == size && std::filesystem::last_write_time(path, error) == time)
+    {
+      cache.insert_or_assign(key, CacheEntry{ size, time, result });
+    }
+
+    return result;
+  }
+
   std::optional<std::string> Download::InfoHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
     if (!(*Game::sv_running)->current.enabled)
@@ -710,8 +824,7 @@ namespace Components
 
   std::optional<std::string> Download::ListHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
-    static nlohmann::json jsonList;
-    static std::filesystem::path fsGamePre;
+    nlohmann::json jsonList;
 
     if (!VerifyPassword(c, hm))
     {
@@ -721,10 +834,8 @@ namespace Components
 
     const std::filesystem::path fsGame = (*Game::fs_gameDirVar)->current.string;
 
-    if (!fsGame.empty() && (fsGamePre != fsGame))
+    if (!fsGame.empty())
     {
-      fsGamePre = fsGame;
-
       std::vector<nlohmann::json> fileList;
 
       const auto path = (*Game::fs_basepath)->current.string / fsGame;
@@ -740,16 +851,16 @@ namespace Components
           continue;
         }
 
-        auto fileBuffer = Utils::IO::ReadFile(filename.generic_string());
-        if (fileBuffer.empty())
+        const auto fileHash = HashFile(filename);
+        if (!fileHash)
         {
           continue;
         }
 
         std::unordered_map<std::string, nlohmann::json> jsonFileList;
         jsonFileList["name"] = file;
-        jsonFileList["size"] = fileBuffer.size();
-        jsonFileList["hash"] = Utils::Cryptography::SHA256::Compute(fileBuffer, true);
+        jsonFileList["size"] = fileHash->size;
+        jsonFileList["hash"] = fileHash->hash;
 
         fileList.emplace_back(jsonFileList);
       }
@@ -764,8 +875,7 @@ namespace Components
 
   std::optional<std::string> Download::MapHandler([[maybe_unused]] mg_connection* c, [[maybe_unused]] const mg_http_message* hm)
   {
-    static std::string mapNamePre;
-    static nlohmann::json jsonList;
+    nlohmann::json jsonList;
 
     if (!VerifyPassword(c, hm))
     {
@@ -774,16 +884,9 @@ namespace Components
     }
 
     const std::string mapName = Party::IsInUserMapLobby() ? (*Game::ui_mapname)->current.string : Maps::GetUserMap()->getName();
-    if (!Maps::GetUserMap()->isValid() && !Party::IsInUserMapLobby())
-    {
-      mapNamePre.clear();
-      jsonList = {};
-    }
-    else if (!mapName.empty() && mapName != mapNamePre)
+    if ((Maps::GetUserMap()->isValid() || Party::IsInUserMapLobby()) && !mapName.empty())
     {
       std::vector<nlohmann::json> fileList;
-
-      mapNamePre = mapName;
 
       const std::filesystem::path basePath = (*Game::fs_basepath)->current.string;
       const auto path = basePath / "usermaps" / mapName;
@@ -793,15 +896,15 @@ namespace Components
         const auto filename = std::format("{}\\{}{}", path.generic_string(), mapName, Maps::UserMapFiles[i]);
 
         std::unordered_map<std::string, nlohmann::json> file;
-        auto fileBuffer = Utils::IO::ReadFile(filename);
-        if (fileBuffer.empty())
+        const auto fileHash = HashFile(filename);
+        if (!fileHash)
         {
           continue;
         }
 
         file["name"] = mapName + Maps::UserMapFiles[i];
-        file["size"] = fileBuffer.size();
-        file["hash"] = Utils::Cryptography::SHA256::Compute(fileBuffer, true);
+        file["size"] = fileHash->size;
+        file["hash"] = fileHash->hash;
 
         fileList.emplace_back(file);
       }
@@ -889,20 +992,37 @@ namespace Components
     const std::string fsGame = (*Game::fs_gameDirVar)->current.string;
     const auto path = std::format("{}\\{}{}", (*Game::fs_basepath)->current.string, isMap ? ""s : (fsGame + "\\"s), url);
 
-    std::string file;
-    if ((!isMap && fsGame.empty()) || !Utils::IO::ReadFile(path, &file))
+    auto transfer = std::make_unique<FileTransfer>();
+    std::streamoff size = -1;
+
+    if (isMap || !fsGame.empty())
+    {
+      transfer->stream.open(path, std::ios::binary | std::ios::ate);
+      if (transfer->stream.is_open())
+      {
+        size = transfer->stream.tellg();
+        transfer->stream.seekg(0, std::ios::beg);
+      }
+    }
+
+    if (size < 0)
     {
       ReplyError(c, 404);
+      return {};
     }
-    else
-    {
-      mg_printf(c, "%s", "HTTP/1.1 200 OK\r\n");
-      mg_printf(c, "%s", "Content-Type: application/octet-stream\r\n");
-      mg_printf(c, "Content-Length: %d\r\n", static_cast<int>(file.size()));
-      mg_printf(c, "%s", "Connection: close\r\n");
-      mg_printf(c, "%s", "\r\n");
-      mg_send(c, file.data(), file.size());
-    }
+
+    transfer->remaining = static_cast<std::uint64_t>(size);
+    transfer->lastProgress = mg_millis();
+
+    mg_printf(c, "%s", "HTTP/1.1 200 OK\r\n");
+    mg_printf(c, "%s", "Content-Type: application/octet-stream\r\n");
+    mg_printf(c, "Content-Length: %llu\r\n", transfer->remaining);
+    mg_printf(c, "%s", "Connection: close\r\n");
+    mg_printf(c, "%s", "\r\n");
+
+    // EventHandler sends the file itself, starting once the header is out.
+    //
+    c->fn_data = transfer.release();
 
     return {};
   }
@@ -924,8 +1044,34 @@ namespace Components
     return { out };
   }
 
-  void Download::EventHandler(mg_connection* c, const int ev, void* ev_data, [[maybe_unused]] void* fn_data)
+  void Download::EventHandler(mg_connection* c, const int ev, void* ev_data, void* fn_data)
   {
+    if (auto* transfer = static_cast<FileTransfer*>(fn_data))
+    {
+      if (ev == MG_EV_CLOSE)
+      {
+        c->fn_data = nullptr;
+        delete transfer;
+      }
+      else if (ev == MG_EV_WRITE)
+      {
+        transfer->lastProgress = mg_millis();
+        SendNextChunk(c, transfer);
+      }
+      else if (ev == MG_EV_POLL)
+      {
+        if (mg_millis() - transfer->lastProgress > FILE_TRANSFER_TIMEOUT)
+        {
+          c->is_closing = TRUE;
+          return;
+        }
+
+        SendNextChunk(c, transfer);
+      }
+
+      return;
+    }
+
     using callback = std::function<std::optional<std::string>(mg_connection*, const mg_http_message*)>;
 
     static const auto handlers = []() -> std::unordered_map<std::string, callback>
@@ -941,7 +1087,11 @@ namespace Components
       return f;
     }();
 
-    if (ev != MG_EV_HTTP_MSG)
+    // A request without a length is only delivered once its connection closes.
+    // There is nobody left to reply to, and a transfer started now would
+    // never be freed.
+    //
+    if (ev != MG_EV_HTTP_MSG || c->is_closing)
     {
       return;
     }
@@ -971,6 +1121,14 @@ namespace Components
       mg_http_serve_opts opts{};
       opts.root_dir = BASEGAME "/html"; // Serve local dir
       mg_http_serve_dir(c, hm, &opts);
+    }
+
+    // The response isn't complete yet. Leave is_resp set so that mongoose
+    // doesn't handle another request on this connection in the meantime.
+    //
+    if (c->fn_data)
+    {
+      return;
     }
 
     c->is_resp = FALSE; // This is important, the lack of this line of code will make the server die (in-game)
@@ -1003,7 +1161,7 @@ namespace Components
 
         Events::OnNetworkInit([]() -> void
         {
-          const auto* nc = mg_http_listen(&Mgr, Utils::String::VA(":%hu", Network::GetPort()), &EventHandler, &Mgr);
+          const auto* nc = mg_http_listen(&Mgr, Utils::String::VA(":%hu", Network::GetPort()), &EventHandler, nullptr);
           if (!nc)
           {
             Logger::PrintError(Game::CON_CHANNEL_ERROR, "Failed to bind TCP socket, mod download won't work!\n");
