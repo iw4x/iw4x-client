@@ -437,7 +437,7 @@ namespace Components
     auto** partyEnable (static_cast<Game::dvar_t**>(Utils::Hook::AllocateNear(0x140000000, sizeof(Game::dvar_t*))));
     *partyEnable = PartyEnable.get<Game::dvar_t*>();
 
-    for (const uintptr_t place: {0x140105528, 0x140108E96, 0x1401050B3})
+    for (const uintptr_t place: {0x140105528, 0x140108E96, 0x1401050B3, 0x140108BAC})
     {
       Utils::Hook::Displace(place, 7, 0x146784ED0, reinterpret_cast<uintptr_t>(partyEnable));
     }
@@ -446,6 +446,7 @@ namespace Components
     Utils::Hook::Xor<BYTE>(0x140105533, 1);
     Utils::Hook::Xor<BYTE>(0x140108EA4, 1);
     Utils::Hook::Xor<BYTE>(0x1401050BE, 1);
+    Utils::Hook::Xor<BYTE>(0x140108BB8, 1);
 
     auto** privateMatchVar (static_cast<Game::dvar_t**>(Utils::Hook::AllocateNear(0x140000000, sizeof(Game::dvar_t*))));
     *privateMatchVar = privateMatch.get<Game::dvar_t*>();
