@@ -166,7 +166,6 @@ namespace Components
   Game::field_t* TextRenderer::consoleField;
   void (*TextRenderer::Message_Key_Original)(int localClientNum, int key);
   void (*TextRenderer::Dvar_GetUnpackedColorByName_Original)(const char* name, float* expandedColor);
-  void (*TextRenderer::DB_UnloadXZone_Original)(unsigned int zoneIndex, bool createDefault);
 
   TextRenderer::BufferedLocalizedString::BufferedLocalizedString(const char* reference, const std::size_t bufferSize)
     : stringReference(reference),
@@ -1746,18 +1745,6 @@ namespace Components
     }
   }
 
-  void TextRenderer::DB_UnloadXZone_Hk(unsigned int zoneIndex, bool createDefault)
-  {
-    {
-      std::lock_guard lock(HudIconMutex);
-      HudIconMaterials.clear();
-    }
-
-    ForgetFontIconMaterials();
-
-    DB_UnloadXZone_Original(zoneIndex, createDefault);
-  }
-
   void TextRenderer::InitFontIcons()
   {
     InitFontIconStrings();
@@ -1833,7 +1820,15 @@ namespace Components
     // zone (a map's or a mod's) pointing at freed memory until then, which
     // presumably just never got noticed.
     //
-    DB_UnloadXZone_Original = Utils::Hook::Detour(0x14012FD80, 5, &DB_UnloadXZone_Hk);
+    Components::Events::OnZoneUnload([] (unsigned int)
+    {
+      {
+        std::lock_guard lock(HudIconMutex);
+        HudIconMaterials.clear();
+      }
+
+      ForgetFontIconMaterials();
+    });
 
     // Replace vanilla text drawing function with a reimplementation with extensions
     Utils::Hook(0x14004E040, DrawText2D, HOOK_JUMP).install()->quick();
