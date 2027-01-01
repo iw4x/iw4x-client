@@ -71,6 +71,32 @@ namespace Components
       }
     }
 
+    // Sleep on a high-resolution waitable timer, which doesn't depend on the
+    // system timer resolution (see timeBeginPeriod()). If we can't have one
+    // (it needs Windows 10 1803), then fall back to NetSleep().
+    //
+#ifdef TBP
+    void TimerSleep(int n)
+    {
+      static const HANDLE timer (::CreateWaitableTimerExW(nullptr,
+                                                          nullptr,
+                                                          CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                                          TIMER_ALL_ACCESS));
+
+      if (timer != nullptr)
+      {
+        LARGE_INTEGER d;
+        d.QuadPart = -static_cast<LONGLONG>(n) * 10000;
+
+        if (::SetWaitableTimer(timer, &d, 0, nullptr, nullptr, FALSE) &&
+            ::WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0)
+          return;
+      }
+
+      NetSleep(n);
+    }
+#endif
+
     void SVFrameWaitFunc()
     {
       // Yield if we still have a significant chunk of time left in the server's
@@ -143,13 +169,18 @@ namespace Components
         // the remaining time.
         //
         if (r > 2)
+#ifdef TBP
+          TimerSleep(r - 2);
+#else
           NetSleep(r - 2);
+#endif
         else
           NetSleep(0);
       }
 
       auto l (*Game::com_frameTime);
       Game::Com_EventLoop();
+
       *Game::com_frameTime = Game::Sys_Milliseconds();
 
       return (*Game::com_frameTime - l);
