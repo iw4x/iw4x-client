@@ -13,6 +13,12 @@ namespace Components
     static std::string ModFsGame;
     static std::mutex ModTablesMutex;
 
+    static std::mutex FactionMutex;
+    static std::vector<const Game::StringTable*> FactionSources;
+    static Game::StringTable* FactionTable;
+
     static Game::StringTable* LoadObject(std::string filename);
+    static Game::StringTable* FindFactionTable(const char* filename);
+    static void ForgetFactionTable();
   };
 }
